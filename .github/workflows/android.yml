@@ -33,10 +33,9 @@ jobs:
               <string name="default_web_client_id" translatable="false">placeholder_web_client_id</string>
           </resources>
           EOF
-          mkdir -p app/debug
-          if [ ! -f "app/debug/debug.keystore" ]; then
+          if [ ! -f "debug.keystore" ]; then
             keytool -genkeypair -v \
-              -keystore app/debug/debug.keystore \
+              -keystore debug.keystore \
               -storepass android \
               -keypass android \
               -alias androiddebugkey \
