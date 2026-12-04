@@ -22,10 +22,17 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare local.properties and keystore
+      - name: Prepare local.properties, resources, and keystore
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           echo "GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" >> local.properties
+          mkdir -p app/src/main/res/values
+          cat << 'EOF' > app/src/main/res/values/firebase_fallback.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="default_web_client_id" translatable="false">placeholder_web_client_id</string>
+          </resources>
+          EOF
           mkdir -p app/debug
           if [ ! -f "app/debug/debug.keystore" ]; then
             keytool -genkeypair -v \
@@ -41,8 +48,12 @@ jobs:
 
       - name: Build Debug APK
         run: |
-          chmod +x ./gradlew || true
-          ./gradlew assembleDebug --stacktrace
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug --stacktrace
+          else
+            gradle assembleDebug --stacktrace
+          fi
 
       - name: Upload APK Artifact
         if: success()
