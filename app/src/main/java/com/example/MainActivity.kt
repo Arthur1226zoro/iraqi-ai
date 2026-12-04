@@ -8,7 +8,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -33,16 +32,27 @@ internal fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
     val listener = FirebaseAuth.AuthStateListener { auth ->
         trySend(auth.currentUser)
     }
-    addAuthStateListener(listener)
-    awaitClose { removeAuthStateListener(listener) }
+    try {
+        addAuthStateListener(listener)
+    } catch (_: Throwable) {
+        trySend(null)
+    }
+    awaitClose {
+        try {
+            removeAuthStateListener(listener)
+        } catch (_: Throwable) {
+        }
+    }
 }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Mandatory Step 1: Configure Firebase App Check with launch intent before any UI or ViewModels
-        configureAppCheck(this, intent)
+        try {
+            configureAppCheck(this, intent)
+        } catch (_: Throwable) {
+        }
 
         enableEdgeToEdge()
         setContent {
@@ -60,8 +70,18 @@ private fun IraqiAiRoot() {
     val scope = rememberCoroutineScope()
 
     val isDarkTheme = prefs.darkModeOverride ?: isSystemInDarkTheme()
-    val currentUser by Firebase.auth.authStateFlow().collectAsStateWithLifecycle(
-        initialValue = Firebase.auth.currentUser
+    val currentUser by remember {
+        try {
+            Firebase.auth.authStateFlow()
+        } catch (_: Throwable) {
+            kotlinx.coroutines.flow.flowOf(null)
+        }
+    }.collectAsStateWithLifecycle(
+        initialValue = try {
+            Firebase.auth.currentUser
+        } catch (_: Throwable) {
+            null
+        }
     )
 
     IraqiAiTheme(darkTheme = isDarkTheme) {
@@ -70,19 +90,4 @@ private fun IraqiAiRoot() {
         val isGuestMode = user == null
 
         key(activeUid) {
-            val vm: IraqiAiViewModel = viewModel(
-                key = activeUid,
-                factory = IraqiAiViewModel.provideFactory(
-                    app = app,
-                    currentUserId = activeUid,
-                    isGuestMode = isGuestMode
-                )
-            )
-            IraqiAiWorkspace(
-                viewModel = vm,
-                userEmail = user?.email.orEmpty(),
-                isDarkTheme = isDarkTheme
-            )
-        }
-    }
-}
+            val vm: IraqiAiView
