@@ -28,7 +28,6 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.launch
 
 internal fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
     val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -104,12 +103,7 @@ private fun IraqiAiRoot() {
             IraqiAiWorkspace(
                 viewModel = vm,
                 userEmail = user?.email.orEmpty(),
-                isDarkTheme = isDarkTheme,
-                onToggleTheme = {
-                    scope.launch {
-                        prefsStore.setDarkMode(!isDarkTheme)
-                    }
-                }
+                isDarkTheme = isDarkTheme
             )
         }
     }
