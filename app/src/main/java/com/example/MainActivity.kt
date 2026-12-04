@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -26,6 +27,7 @@ import com.google.firebase.auth.auth
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 internal fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
@@ -74,7 +76,7 @@ private fun IraqiAiRoot() {
         try {
             Firebase.auth.authStateFlow()
         } catch (_: Throwable) {
-            kotlinx.coroutines.flow.flowOf(null)
+            flowOf(null)
         }
     }.collectAsStateWithLifecycle(
         initialValue = try {
@@ -90,4 +92,25 @@ private fun IraqiAiRoot() {
         val isGuestMode = user == null
 
         key(activeUid) {
-            val vm: IraqiAiView
+            val vm: IraqiAiViewModel = viewModel(
+                key = activeUid,
+                factory = IraqiAiViewModel.provideFactory(
+                    app = app,
+                    currentUserId = activeUid,
+                    isGuestMode = isGuestMode
+                )
+            )
+
+            IraqiAiWorkspace(
+                viewModel = vm,
+                userEmail = user?.email.orEmpty(),
+                isDarkTheme = isDarkTheme,
+                onToggleTheme = {
+                    scope.launch {
+                        prefsStore.setDarkMode(!isDarkTheme)
+                    }
+                }
+            )
+        }
+    }
+}
