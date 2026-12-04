@@ -1,0 +1,113 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidConversation(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.domain is string && data.domain.size() >= 1 && data.domain.size() <= 60 &&
+             data.mood is string && data.mood.size() >= 1 && data.mood.size() <= 60 &&
+             data.memorySummary is string && data.memorySummary.size() <= 16000 &&
+             data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 100000 &&
+             data.summarizedCount is int && data.summarizedCount >= 0 && data.summarizedCount <= 100000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMessage(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.role is string && (data.role == 'user' || data.role == 'model') &&
+             data.text is string && data.text.size() <= 40000 &&
+             data.attachmentSummary is string && data.attachmentSummary.size() <= 12000 &&
+             data.attachmentCount is int && data.attachmentCount >= 0 && data.attachmentCount <= 1000 &&
+             data.moodUsed is string && data.moodUsed.size() <= 60 &&
+             data.citationsJson is string && data.citationsJson.size() <= 16000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidGeneratedImage(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 4000 &&
+             data.quality is string && data.quality.size() >= 1 && data.quality.size() <= 40 &&
+             data.style is string && data.style.size() >= 1 && data.style.size() <= 60 &&
+             data.aspectRatio is string && data.aspectRatio.size() >= 1 && data.aspectRatio.size() <= 20 &&
+             data.localFileName is string && data.localFileName.size() <= 255 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId}/conversations/{conversationId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(conversationId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(conversationId) &&
+                       incoming().keys().hasAll(['userId', 'title', 'domain', 'mood', 'memorySummary', 'messageCount', 'summarizedCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'title', 'domain', 'mood', 'memorySummary', 'messageCount', 'summarizedCount', 'createdAt', 'updatedAt']) &&
+                       isValidConversation(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(conversationId) &&
+                       isValidConversation(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'domain', 'mood', 'memorySummary', 'messageCount', 'summarizedCount', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(conversationId);
+
+      match /messages/{messageId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(conversationId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll(['userId', 'role', 'text', 'attachmentSummary', 'attachmentCount', 'moodUsed', 'citationsJson', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'role', 'text', 'attachmentSummary', 'attachmentCount', 'moodUsed', 'citationsJson', 'createdAt']) &&
+                         isValidMessage(incoming(), userId) &&
+                         exists(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId));
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+      }
+    }
+
+    match /users/{userId}/generated_images/{imageId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(imageId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(imageId) &&
+                       incoming().keys().hasAll(['userId', 'prompt', 'quality', 'style', 'aspectRatio', 'localFileName', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'prompt', 'quality', 'style', 'aspectRatio', 'localFileName', 'createdAt']) &&
+                       isValidGeneratedImage(incoming(), userId);
+
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(imageId);
+    }
+  }
+}

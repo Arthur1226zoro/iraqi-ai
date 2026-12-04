@@ -1,0 +1,66 @@
+{
+  "entities": {
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A user-owned AI conversation session with rolling long-term memory summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "title": { "type": "string", "description": "Conversation title" },
+        "domain": { "type": "string", "description": "Active expert domain identifier" },
+        "mood": { "type": "string", "description": "Active AI mood/tone identifier" },
+        "memorySummary": { "type": "string", "description": "Rolling condensed summary of older turns" },
+        "messageCount": { "type": "integer", "description": "Total message count in conversation" },
+        "summarizedCount": { "type": "integer", "description": "Count of messages already condensed into memorySummary" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update" }
+      },
+      "required": ["userId", "title", "domain", "mood", "memorySummary", "messageCount", "summarizedCount", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "An individual message turn within a user's conversation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "role": { "type": "string", "enum": ["user", "model"], "description": "Speaker role" },
+        "text": { "type": "string", "description": "Message markdown content" },
+        "attachmentSummary": { "type": "string", "description": "Indexed summary of attached files/images" },
+        "attachmentCount": { "type": "integer", "description": "Number of attached files/images" },
+        "moodUsed": { "type": "string", "description": "Mood active when message was sent" },
+        "citationsJson": { "type": "string", "description": "JSON array of Google Search grounding citations" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation" }
+      },
+      "required": ["userId", "role", "text", "attachmentSummary", "attachmentCount", "moodUsed", "citationsJson", "createdAt"]
+    },
+    "GeneratedImageRecord": {
+      "title": "GeneratedImageRecord",
+      "description": "Metadata record of an AI-generated or edited image.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "prompt": { "type": "string", "description": "User prompt used for generation" },
+        "quality": { "type": "string", "description": "Selected quality preset" },
+        "style": { "type": "string", "description": "Selected artistic style" },
+        "aspectRatio": { "type": "string", "description": "Selected aspect ratio" },
+        "localFileName": { "type": "string", "description": "Local saved file name on device" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation" }
+      },
+      "required": ["userId", "prompt", "quality", "style", "aspectRatio", "localFileName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "User-scoped AI conversation threads and long-term memory summaries."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Ordered message turns belonging to a conversation."
+    },
+    "/users/{userId}/generated_images/{imageId}": {
+      "schema": { "$ref": "#/entities/GeneratedImageRecord" },
+      "description": "History of generated image prompts and settings for the user."
+    }
+  }
+}
