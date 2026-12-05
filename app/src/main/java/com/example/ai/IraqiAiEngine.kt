@@ -16,6 +16,7 @@ import com.example.model.VideoCameraMotion
 import com.example.model.VideoVisualStyle
 import com.example.model.WebCitation
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.AspectRatio
@@ -72,7 +73,27 @@ data class ChatStreamResult(
 
 class IraqiAiEngine {
 
+    /** Firebase AI Logic uses the Firebase project's configured API key internally; callers must not pass a separate Gemini key. */
+    private fun requireFirebaseAiConfiguration() {
+        val options = try {
+            FirebaseApp.getInstance().options
+        } catch (e: Exception) {
+            throw IllegalStateException("Firebase is not initialized. Verify the app Firebase configuration.", e)
+        }
+        val configuredKey = options.apiKey.trim()
+        val lowered = configuredKey.lowercase()
+        val looksLikePlaceholder = configuredKey.isBlank() ||
+            lowered.contains("placeholder") || lowered.contains("your_api") ||
+            lowered.contains("your-api") || lowered.contains("changeme") ||
+            lowered.contains("replace_me") || lowered == "test" || lowered == "demo" ||
+            configuredKey.startsWith("<") || configuredKey.endsWith("...")
+        if (looksLikePlaceholder || options.projectId.isNullOrBlank()) {
+            throw IllegalStateException("Firebase AI configuration is missing or invalid. Verify google-services.json and Firebase project settings.")
+        }
+    }
+
     private val fastUtilityModel by lazy {
+        requireFirebaseAiConfiguration()
         Firebase.ai.generativeModel(
             modelName = "gemini-3.5-flash-lite",
             generationConfig = generationConfig {
@@ -187,6 +208,7 @@ class IraqiAiEngine {
         webSearchEnabled: Boolean,
         onChunk: (String, List<WebCitation>) -> Unit
     ): ChatStreamResult {
+        requireFirebaseAiConfiguration()
         val sysInstruction = buildSystemInstruction(
             domain = domain,
             mood = mood,
@@ -297,6 +319,7 @@ class IraqiAiEngine {
     }
 
     suspend fun summarizeTextForIndexing(fileName: String, contentText: String): String {
+        requireFirebaseAiConfiguration()
         return try {
             withTimeout(15_000L) {
                 val prompt = """
@@ -321,6 +344,7 @@ class IraqiAiEngine {
         preferArabic: Boolean
     ): String {
         if (bitmaps.isEmpty()) return ""
+        requireFirebaseAiConfiguration()
         val sysInstruction = content {
             text(
                 "You are a precision OCR & document transcription engine. Extract all readable text faithfully in its original language (Arabic, English, or mixed), preserving headings, paragraphs, lists, and Markdown tables if present. Output ONLY the extracted text without extra commentary."
@@ -345,6 +369,7 @@ class IraqiAiEngine {
     }
 
     suspend fun summarizeImageForOverflow(fileName: String, bitmap: Bitmap): String {
+        requireFirebaseAiConfiguration()
         return try {
             withTimeout(18_000L) {
                 val resp = fastUtilityModel.generateContent(
@@ -368,6 +393,7 @@ class IraqiAiEngine {
         olderMessages: List<ChatMessage>
     ): String {
         if (olderMessages.isEmpty()) return existingMemory
+        requireFirebaseAiConfiguration()
         return try {
             withTimeout(18_000L) {
                 val transcript = olderMessages.joinToString("\n") { msg ->
@@ -397,6 +423,7 @@ class IraqiAiEngine {
         style: VideoVisualStyle,
         motion: VideoCameraMotion
     ): String {
+        requireFirebaseAiConfiguration()
         val sysInstruction = content {
             text(
                 "You are a visionary film director and visual prompt engineer. Expand the user's dream/scene idea into a lush, vivid cinematic visual direction prompt in English for video synthesis. CRITICAL: Preserve 100% of the user's exact characters, objects, setting, mood, and specific desires without removing or altering their core idea. Output ONLY the enhanced prompt paragraph (under 90 words)."
@@ -428,6 +455,7 @@ class IraqiAiEngine {
         motion: VideoCameraMotion,
         frameCount: Int
     ): List<String> {
+        requireFirebaseAiConfiguration()
         val count = frameCount.coerceIn(2, 4)
         val schema = Schema.obj(
             mapOf("frames" to Schema.array(Schema.string("Sequential visual prompt for one storyboard beat")))
@@ -495,6 +523,7 @@ class IraqiAiEngine {
         geminiVoiceName: String,
         isArabicHint: Boolean
     ): Result<Pair<ByteArray, String>> {
+        requireFirebaseAiConfiguration()
         return try {
             val ttsModel = Firebase.ai.generativeModel(
                 modelName = "gemini-3.1-flash-tts-preview",
@@ -535,6 +564,7 @@ class IraqiAiEngine {
         aspectRatio: ImageAspectPreset,
         referenceBitmap: Bitmap?
     ): Bitmap? {
+        requireFirebaseAiConfiguration()
         val modelName = when (quality) {
             ImageQualityPreset.LOW_DRAFT -> "gemini-3.1-flash-lite-image"
             ImageQualityPreset.STANDARD, ImageQualityPreset.HIGH_HD -> "gemini-nano-banana-2.1"
