@@ -458,36 +458,36 @@ fun ChatScreen(
                                     contentDescription = "Send Message",
                                     tint = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                )
+                            }
+                        }
+                    }
                 }
-            }
-        }
             }
         }
 
-        if (showMemoryDialog && activeConversation != null) {
-            AlertDialog(
-                onDismissRequest = { showMemoryDialog = false },
-                title = {
-                    Text(if (isArabic) "الذاكرة طويلة المدى للمحادثة" else "Long-Term Conversation Memory")
-                },
-                text = {
-                    Text(
-                        text = activeConversation.memorySummary.ifBlank {
-                            if (isArabic) "لم يتم تلخيص رسائل قديمة بعد." else "No older turns summarized yet."
-                        },
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = { showMemoryDialog = false }) {
-                        Text(if (isArabic) "إغلاق" else "Close")
-                    }
+    if (showMemoryDialog && activeConversation != null) {
+        AlertDialog(
+            onDismissRequest = { showMemoryDialog = false },
+            title = {
+                Text(if (isArabic) "الذاكرة طويلة المدى للمحادثة" else "Long-Term Conversation Memory")
+            },
+            text = {
+                Text(
+                    text = activeConversation.memorySummary.ifBlank {
+                        if (isArabic) "لم يتم تلخيص رسائل قديمة بعد." else "No older turns summarized yet."
+                    },
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showMemoryDialog = false }) {
+                    Text(if (isArabic) "إغلاق" else "Close")
                 }
-            )
-        }
+            }
+        )
     }
 }
+
 @Composable
 private fun ChatEmptyState(
     isArabic: Boolean,
@@ -558,17 +558,18 @@ private fun ChatEmptyState(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
                         )
-                                            Text(
-                        text = suggestion,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                        Text(
+                            text = suggestion,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
         }
-}
     }
 }
+
 @Composable
 private fun ChatMessageBubble(
     message: ChatMessage,
@@ -711,17 +712,18 @@ private fun ChatMessageBubble(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.PictureAsPdf,
-                            )
+                                contentDescription = "Convert response to PDF",
                                 tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(17.dp)
-                                        }
+                            )
+                        }
+                    }
                 }
             }
         }
     }
-        }
-    }
 }
+
 @Composable
 private fun StreamingAssistantBubble(
     text: String,
@@ -988,15 +990,16 @@ private fun AttachmentStatusCard(
                             text = item.errorMessage ?: "Error",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
-}
                             maxLines = 1
                         )
+                    }
                 }
+            }
         }
     }
 }
-    }
- @Composable
+
+@Composable
 private fun LiveVoicePanel(
     isListening: Boolean,
     isSpeaking: Boolean,
@@ -1083,5 +1086,4 @@ private fun LiveVoicePanel(
             }
         }
     }
-
 }
