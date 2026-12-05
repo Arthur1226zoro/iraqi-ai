@@ -6,6 +6,8 @@ import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.URI
 import java.net.URL
+import java.net.URLEncoder
+import org.json.JSONObject
 import javax.net.ssl.HttpsURLConnection
 
 data class LinkPreview(
@@ -50,6 +52,18 @@ object LinkPreviewFetcher {
         val platform = identifyPlatform(initial.host.orEmpty())
         if (!security.isSafeExternalUrl(url)) {
             return LinkPreview(url, platform, null, null, "HTTPS policy rejected this URL")
+        }
+
+        // Official public oEmbed endpoints provide useful metadata for supported platforms.
+        // No login, private API, media download, or access-control bypass is attempted.
+        fetchOEmbed(url, platform)?.let { metadata ->
+            return LinkPreview(
+                url = url,
+                platform = platform,
+                title = metadata.first,
+                description = metadata.second,
+                status = "Public oEmbed metadata retrieved; media itself was not downloaded"
+            )
         }
 
         var current = initial
@@ -134,6 +148,36 @@ object LinkPreviewFetcher {
                     it.isSiteLocalAddress || it.isMulticastAddress
             }
         }.getOrDefault(false)
+    }
+
+    private fun fetchOEmbed(url: String, platform: String): Pair<String?, String?>? {
+        val endpointBase = when (platform) {
+            "YouTube" -> "https://www.youtube.com/oembed?url="
+            "TikTok" -> "https://www.tiktok.com/oembed?url="
+            else -> return null
+        }
+        val endpoint = endpointBase + URLEncoder.encode(url, Charsets.UTF_8.name()) +
+            if (platform == "YouTube") "&format=json" else ""
+        val connection = runCatching {
+            URL(endpoint).openConnection() as HttpsURLConnection
+        }.getOrNull() ?: return null
+        return try {
+            connection.connectTimeout = 4000
+            connection.readTimeout = 4000
+            connection.instanceFollowRedirects = false
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("User-Agent", "IraqiAI-LinkPreview/1.0")
+            if (connection.responseCode !in 200..299) return null
+            val body = connection.inputStream.bufferedReader().use { it.readText().take(64 * 1024) }
+            val json = JSONObject(body)
+            val title = json.optString("title").takeIf { it.isNotBlank() && it != "null" }
+            val author = json.optString("author_name").takeIf { it.isNotBlank() && it != "null" }
+            if (title == null && author == null) null else title to author
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun identifyPlatform(host: String): String {
