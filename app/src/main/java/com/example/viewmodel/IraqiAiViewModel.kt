@@ -123,25 +123,27 @@ class IraqiAiViewModel(
 
     private fun friendlyApiError(message: String?, isArabic: Boolean): String {
         val normalized = message.orEmpty().lowercase()
-        val invalidKey = listOf(
-            "api key not valid",
-            "api_key_invalid",
-            "invalid api key",
-            "missing api key",
-            "api key is missing",
-            "unauthorized api key",
-            "default firebaseapp is not initialized",
-            "no default firebaseapp"
+        val firebaseConfigError = listOf(
+            "api key not valid", "api_key_invalid", "invalid api key",
+            "missing api key", "api key is missing", "unauthorized api key",
+            "default firebaseapp is not initialized", "no default firebaseapp",
+            "firebase is not initialized", "firebase ai configuration"
         ).any { normalized.contains(it) }
+        val appCheckError = normalized.contains("app check") ||
+            normalized.contains("app_check") || normalized.contains("attestation")
 
-        return if (invalidKey) {
-            if (isArabic) {
-                "مفتاح API غير صالح أو مفقود. يرجى التحقق من المفتاح في الإعدادات ثم إعادة المحاولة."
+        return when {
+            firebaseConfigError -> if (isArabic) {
+                "تعذّر الاتصال بخدمة الذكاء الاصطناعي بسبب إعداد Firebase مفقود أو غير صالح. تحقّق من ملف google-services.json وربط التطبيق بمشروع Firebase الصحيح وتفعيل Firebase AI Logic، ثم أعد البناء."
             } else {
-                "Invalid or missing API key. Please check your API key in settings and try again."
+                "Firebase AI configuration is missing or invalid. Verify google-services.json, the linked Firebase project, and Firebase AI Logic setup, then rebuild the app."
             }
-        } else {
-            securityShield.redactSensitiveText(
+            appCheckError -> if (isArabic) {
+                "رفض Firebase App Check هذا الطلب. تحقّق من إعداد App Check ورمز Debug للتطوير أو reCAPTCHA لنسخة الإنتاج."
+            } else {
+                "Firebase App Check rejected this request. Verify the debug token for development or reCAPTCHA configuration for release."
+            }
+            else -> securityShield.redactSensitiveText(
                 message?.takeIf { it.isNotBlank() } ?: if (isArabic) {
                     "حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى."
                 } else {
@@ -1386,9 +1388,20 @@ class IraqiAiViewModel(
                     rawPrompt
                 }
 
-                // 1. Optional external Video Generation API (if configured by user in Settings)
+                // 1. Optional external Video Generation API (if configured by user in Settings).
+                // Never send an external request with an empty or obvious placeholder credential.
                 val extUrl = _videoApiEndpoint.value.trim()
                 val extKey = _videoApiKey.value.trim()
+                if (extUrl.isNotBlank() && !VideoStudioEngine.isUsableApiKey(extKey)) {
+                    _videoGenState.value = VideoGenUiState.Error(
+                        if (isAr) {
+                            "رابط محرك الفيديو الخارجي محفوظ لكن مفتاح API مفقود أو تجريبي. أدخل مفتاحاً صحيحاً من إعدادات الفيديو، أو امسح الرابط لاستخدام محرك الفيديو المدمج."
+                        } else {
+                            "An external video endpoint is configured, but its API key is missing or looks like a placeholder. Enter a valid key in Video Settings, or clear the endpoint to use the built-in video engine."
+                        }
+                    )
+                    return@launch
+                }
                 if (extUrl.isNotBlank()) {
                     _videoGenState.value = VideoGenUiState.Generating(
                         0.28f,
