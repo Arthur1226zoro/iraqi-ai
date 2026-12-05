@@ -609,10 +609,6 @@ class IraqiAiViewModel(
         }
         }
 
-                _streamingReply.value = null
-                _streamingCitations.value = emptyList()
-                _isGeneratingChat.value = false
-            }
         }
     }
 
