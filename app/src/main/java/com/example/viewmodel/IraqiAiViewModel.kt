@@ -579,7 +579,11 @@ class IraqiAiViewModel(
                 // Conversation memory summaries are encrypted before persistence.
                 // Decrypt legacy/plain summaries transparently during migration.
                 val storedMemory = activeConv?.memorySummary.orEmpty()
-                val memorySummary = securityShield.decryptString(storedMemory) ?: storedMemory
+                val memorySummary = if (isGuestMode) {
+                    securityShield.decryptString(storedMemory) ?: storedMemory
+                } else {
+                    storedMemory
+                }
                 val linkContext = LinkPreviewFetcher.buildPromptContext(effectivePrompt, securityShield)
                 val enrichedPrompt = if (linkContext.isBlank()) effectivePrompt else {
                     effectivePrompt + "\n\n" + linkContext +
@@ -649,7 +653,11 @@ class IraqiAiViewModel(
                 repository.updateConversation(
                     userId = currentUserId,
                     conversationId = convId,
-                    memorySummary = securityShield.encryptString(updatedMemory) ?: updatedMemory,
+                    memorySummary = if (isGuestMode) {
+                        securityShield.encryptString(updatedMemory) ?: updatedMemory
+                    } else {
+                        updatedMemory
+                    },
                     messageCount = newTotal,
                     summarizedCount = updatedSummarizedCount
                 )
