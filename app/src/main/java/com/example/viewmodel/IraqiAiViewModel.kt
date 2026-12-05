@@ -380,7 +380,6 @@ class IraqiAiViewModel(
                 }
             }.onFailure {
                 _chatError.value = sanitizeUiError(it.localizedMessage) ?: "Failed to delete conversation"
-```[span_0](start_span)[span_0](end_span)
 
             }
         }
@@ -495,7 +494,6 @@ class IraqiAiViewModel(
                         mood = _selectedMood.value.name
                     )
                     _chatError.value = sanitizeUiError(createResult.exceptionOrNull()?.localizedMessage) ?: "Could not create conversation"
-```[span_1](start_span)[span_1](end_span)
 
                 val attachmentSummary = currentAttachmentsSnapshot.joinToString(" | ") {
                     "${it.displayName}${if (it.indexedSummary.isNotBlank()) ": ${it.indexedSummary.take(120)}" else ""}"
