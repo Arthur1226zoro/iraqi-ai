@@ -988,14 +988,12 @@ private fun AttachmentStatusCard(
                             color = MaterialTheme.colorScheme.error,
                             maxLines = 1
                         )
-                    }
                 }
-            }
         }
     }
 }
-
-@Composable
+    }
+ @Composable
 private fun LiveVoicePanel(
     isListening: Boolean,
     isSpeaking: Boolean,
@@ -1082,4 +1080,3 @@ private fun LiveVoicePanel(
             }
         }
     }
-}
