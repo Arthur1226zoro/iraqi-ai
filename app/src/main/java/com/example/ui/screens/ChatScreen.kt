@@ -458,37 +458,34 @@ fun ChatScreen(
                                     contentDescription = "Send Message",
                                     tint = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                            }
-                        }
-                    }
+                                  }
                 }
             }
         }
-    }
 
-    if (showMemoryDialog && activeConversation != null) {
-        AlertDialog(
-            onDismissRequest = { showMemoryDialog = false },
-            title = {
-                Text(if (isArabic) "الذاكرة طويلة المدى للمحادثة" else "Long-Term Conversation Memory")
-            },
-            text = {
-                Text(
-                    text = activeConversation.memorySummary.ifBlank {
-                        if (isArabic) "لم يتم تلخيص رسائل قديمة بعد." else "No older turns summarized yet."
-                    },
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showMemoryDialog = false }) {
-                    Text(if (isArabic) "إغلاق" else "Close")
+        if (showMemoryDialog && activeConversation != null) {
+            AlertDialog(
+                onDismissRequest = { showMemoryDialog = false },
+                title = {
+                    Text(if (isArabic) "الذاكرة طويلة المدى للمحادثة" else "Long-Term Conversation Memory")
+                },
+                text = {
+                    Text(
+                        text = activeConversation.memorySummary.ifBlank {
+                            if (isArabic) "لم يتم تلخيص رسائل قديمة بعد." else "No older turns summarized yet."
+                        },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { showMemoryDialog = false }) {
+                        Text(if (isArabic) "إغلاق" else "Close")
+                    }
                 }
-            }
-        )
+            )
+        }
     }
 }
-
 @Composable
 private fun ChatEmptyState(
     isArabic: Boolean,
