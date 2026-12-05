@@ -373,8 +373,16 @@ private fun MarkdownTableCard(headers: List<String>, rows: List<List<String>>) {
     }
 }
 
-private fun isSafeHttpUrl(url: String): Boolean =
-    url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
+private fun isSafeHttpUrl(url: String): Boolean {
+    return try {
+        val uri = android.net.Uri.parse(url.trim())
+        uri.scheme.equals("https", ignoreCase = true) &&
+            !uri.host.isNullOrBlank() &&
+            uri.userInfo == null
+    } catch (_: Exception) {
+        false
+    }
+}
 
 private fun AnnotatedString.Builder.appendSafeLink(
     label: String,
@@ -434,9 +442,8 @@ private fun parseInlineMarkdown(
                     append('[')
                     i++
                 }
-                // Bare URL: https://... or http://...
-                normalized.startsWith("https://", i, ignoreCase = true) ||
-                    normalized.startsWith("http://", i, ignoreCase = true) -> {
+                // Bare HTTPS URL only. Insecure HTTP and other schemes stay plain text.
+                normalized.startsWith("https://", i, ignoreCase = true) -> {
                     var end = i
                     while (end < normalized.length && !normalized[end].isWhitespace() &&
                         normalized[end] !in listOf(')', ']', '>', ',', ';', '"', '\'')
