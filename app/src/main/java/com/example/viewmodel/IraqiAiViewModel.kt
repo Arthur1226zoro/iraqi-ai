@@ -1085,15 +1085,14 @@ fun saveCurrentGeneratedImage() {
                     message = if (isAr) "تم تنزيل الأرشيف (${pages.size} صفحات): ${saved.fileName}" else "Downloaded ZIP (${pages.size} pages): ${saved.fileName}",
                     fileName = saved.fileName
                 )
-            },
-            onFailure = { err -> ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "ZIP save failed") }
-        ),
-        onFailure = { err ->
-            _converterUiState.value = ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "ZIP build failed")
-        }
-    )
-}
+                            onFailure = { err -> ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "ZIP save failed") }
+                },
+                onFailure = { err ->
+                    _converterUiState.value = ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "ZIP build failed")
+                }
+            )
 
+            
 fun loadImagesForFormatConversion(uris: List<Uri>) {
     if (uris.isEmpty()) return
     viewModelScope.launch {
