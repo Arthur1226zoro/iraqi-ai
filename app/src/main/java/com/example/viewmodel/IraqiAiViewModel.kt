@@ -379,7 +379,9 @@ class IraqiAiViewModel(
                     _activeConversationId.value = ""
                 }
             }.onFailure {
-                _chatError.value = it.localizedMessage ?: "Failed to delete conversation"
+                _chatError.value = sanitizeUiError(it.localizedMessage) ?: "Failed to delete conversation"
+```[span_0](start_span)[span_0](end_span)
+
             }
         }
     }
@@ -492,16 +494,8 @@ class IraqiAiViewModel(
                         domain = _selectedDomain.value.name,
                         mood = _selectedMood.value.name
                     )
-                    if (createResult.isFailure) {
-                        _chatError.value = createResult.exceptionOrNull()?.localizedMessage ?: "Could not create conversation"
-                        _isGeneratingChat.value = false
-                        _streamingReply.value = null
-                        _streamingCitations.value = emptyList()
-                        return@launch
-                    }
-                    convId = createResult.getOrThrow()
-                    _activeConversationId.value = convId
-                }
+                    _chatError.value = sanitizeUiError(createResult.exceptionOrNull()?.localizedMessage) ?: "Could not create conversation"
+```[span_1](start_span)[span_1](end_span)
 
                 val attachmentSummary = currentAttachmentsSnapshot.joinToString(" | ") {
                     "${it.displayName}${if (it.indexedSummary.isNotBlank()) ": ${it.indexedSummary.take(120)}" else ""}"
@@ -782,10 +776,11 @@ fun saveCurrentGeneratedImage() {
                     _githubRepos.value = repos
                 }
                 _integrationStatusMessage.value = "Connected: $label"
-            }.onFailure { err ->
+                        }.onFailure { err ->
                 _githubConnectedUser.value = null
-                _integrationStatusMessage.value = err.localizedMessage
+                _integrationStatusMessage.value = sanitizeUiError(err.localizedMessage) ?: "GitHub verification failed"
             }
+
             _integrationBusy.value = false
         }
     }
@@ -842,7 +837,8 @@ fun saveCurrentGeneratedImage() {
                     )
                     _integrationStatusMessage.value = res.fold(
                         onSuccess = { "GitHub File Saved: $it" },
-                        onFailure = { "GitHub Error: ${it.localizedMessage}" }
+                        onFailure = { "GitHub Error: ${sanitizeUiError(it.localizedMessage) ?: "Unknown GitHub error"}" }
+
                     )
                 }
                 is PendingExternalAction.GitHubCreateRepo -> {
@@ -855,7 +851,8 @@ fun saveCurrentGeneratedImage() {
                     res.onSuccess { repo ->
                         _githubRepos.value = listOf(repo) + _githubRepos.value
                         selectDefaultGitHubRepo(repo)
-                        _integrationStatusMessage.value = "Created repository: ${repo.fullName}"
+                        _integrationStatusMessage.value = "GitHub Error: ${sanitizeUiError(err.localizedMessage) ?: "Unknown GitHub error"}"
+
                     }.onFailure { err ->
                         _integrationStatusMessage.value = "GitHub Error: ${err.localizedMessage}"
                     }
@@ -864,7 +861,7 @@ fun saveCurrentGeneratedImage() {
                     val res = integrationsBridge.executeEndpoint(action.endpoint, action.body)
                     val msg = res.fold(
                         onSuccess = { it },
-                        onFailure = { "Webhook Error: ${it.localizedMessage}" }
+                        onFailure = { "Webhook Error: ${sanitizeUiError(it.localizedMessage) ?: "Unknown webhook error"}" }
                     )
                     _endpoints.value = _endpoints.value.map {
                         if (it.id == action.endpoint.id) it.copy(lastResult = msg) else it
