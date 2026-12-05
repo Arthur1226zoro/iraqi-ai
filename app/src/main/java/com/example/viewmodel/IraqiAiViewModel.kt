@@ -59,6 +59,8 @@ import com.example.model.VoiceProfile
 import com.example.model.WebCitation
 import java.io.File
 import com.example.voice.VoiceAssistantManager
+import com.example.security.SecurityShieldManager
+import com.example.quota.QuotaManager
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -106,6 +108,42 @@ class IraqiAiViewModel(
     val voiceManager: VoiceAssistantManager,
     private val integrationsBridge: GitHubAndWebhookBridge
 ) : ViewModel() {
+
+    private val securityShield = SecurityShieldManager(app, currentUserId)
+    private val quotaManager = QuotaManager(app, currentUserId)
+
+    private fun estimateTokenUnits(text: String): Long {
+        if (text.isBlank()) return 1L
+        // Conservative character-based estimate; provider-reported token usage
+        // should replace this estimate when available from the AI response.
+        return ((text.length.toLong() + 3L) / 4L).coerceAtLeast(1L)
+    }
+
+    private fun friendlyApiError(message: String?, isArabic: Boolean): String {
+        val normalized = message.orEmpty().lowercase()
+        val invalidKey = listOf(
+            "api key not valid",
+            "api_key_invalid",
+            "invalid api key",
+            "missing api key",
+            "api key is missing",
+            "unauthorized api key"
+        ).any { normalized.contains(it) }
+
+        return if (invalidKey) {
+            if (isArabic) {
+                "مفتاح API غير صالح أو مفقود. يرجى التحقق من المفتاح في الإعدادات ثم إعادة المحاولة."
+            } else {
+                "Invalid or missing API key. Please check your API key in settings and try again."
+            }
+        } else {
+            message?.takeIf { it.isNotBlank() } ?: if (isArabic) {
+                "حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى."
+            } else {
+                "An unexpected error occurred. Please try again."
+            }
+        }
+    }
 
     val preferences: StateFlow<UserAppPreferences> = preferencesStore.preferencesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UserAppPreferences())
@@ -334,6 +372,8 @@ class IraqiAiViewModel(
     val audioStudioState: StateFlow<AudioStudioUiState> = _audioStudioState.asStateFlow()
 
     init {
+        // Initialize the device-local Keystore profile without exposing its ID.
+        securityShield.initialize()
         if (_githubToken.value.isNotBlank()) {
             verifyAndLoadGitHub(_githubToken.value)
         }
@@ -454,6 +494,15 @@ class IraqiAiViewModel(
 
         val effectivePrompt = trimmed.ifBlank {
             if (preferences.value.isArabic) "حلل الملفات والصور المرفقة بالتفصيل." else "Analyze the attached files and images in detail."
+        }
+
+        if (!quotaManager.tryConsumeChat(estimateTokenUnits(effectivePrompt))) {
+            _chatError.value = if (preferences.value.isArabic) {
+                "تعذر إكمال الطلب حالياً. يرجى المحاولة لاحقاً."
+            } else {
+                "The request could not be completed right now. Please try again later."
+            }
+            return
         }
 
         _chatError.value = null
@@ -588,7 +637,7 @@ class IraqiAiViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Chat generation failed", e)
-                _chatError.value = e.localizedMessage ?: "Failed to generate response."
+                _chatError.value = friendlyApiError(e.message, preferences.value.isArabic)
             } finally {
                 _streamingReply.value = null
                 _streamingCitations.value = emptyList()
@@ -623,6 +672,16 @@ class IraqiAiViewModel(
 
     fun generateImage(prompt: String) {
         if (prompt.isBlank()) return
+        if (!quotaManager.tryConsumeImage(estimateTokenUnits(prompt))) {
+            _imageGenState.value = ImageGenUiState.Error(
+                if (preferences.value.isArabic) {
+                    "تعذر إكمال طلب إنشاء الصورة حالياً. يرجى المحاولة لاحقاً."
+                } else {
+                    "The image request could not be completed right now. Please try again later."
+                }
+            )
+            return
+        }
         viewModelScope.launch {
             _imageGenState.value = ImageGenUiState.Loading
             try {
@@ -660,7 +719,9 @@ class IraqiAiViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Image generation failed", e)
-                _imageGenState.value = ImageGenUiState.Error(e.localizedMessage ?: "Image generation failed.")
+                _imageGenState.value = ImageGenUiState.Error(
+                    friendlyApiError(e.message, preferences.value.isArabic)
+                )
             }
         }
     }
@@ -1259,6 +1320,19 @@ class IraqiAiViewModel(
         }
         if (_videoGenState.value is VideoGenUiState.Generating) return
 
+        val estimatedVideoUnits = estimateTokenUnits(rawPrompt) +
+            (_videoDuration.value.keyframeCount.toLong() * 1024L)
+        if (!quotaManager.tryConsumeVideo(estimatedVideoUnits)) {
+            _videoGenState.value = VideoGenUiState.Error(
+                if (isAr) {
+                    "تعذر إكمال طلب الفيديو حالياً. يرجى المحاولة لاحقاً."
+                } else {
+                    "The video request could not be completed right now. Please try again later."
+                }
+            )
+            return
+        }
+
         viewModelScope.launch {
             try {
                 val style = _videoStyle.value
@@ -1416,7 +1490,7 @@ class IraqiAiViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "Video generation failed", e)
                 _videoGenState.value = VideoGenUiState.Error(
-                    e.localizedMessage ?: if (isAr) "تعذر توليد الفيديو." else "Video generation failed."
+                    friendlyApiError(e.message, isAr)
                 )
             }
         }
@@ -1485,6 +1559,18 @@ class IraqiAiViewModel(
         val isAr = preferences.value.isArabic
         if (_audioStudioState.value is AudioStudioUiState.Generating) return
 
+        val voiceText = _voiceStudioText.value
+        if (!quotaManager.tryConsumeVoice(estimateTokenUnits(voiceText))) {
+            _audioStudioState.value = AudioStudioUiState.Error(
+                if (isAr) {
+                    "تعذر إكمال طلب الصوت حالياً. يرجى المحاولة لاحقاً."
+                } else {
+                    "The voice request could not be completed right now. Please try again later."
+                }
+            )
+            return
+        }
+
         viewModelScope.launch {
             _audioStudioState.value = AudioStudioUiState.Generating(
                 if (isAr) "جاري توليد الصوت وتطبيق المؤثرات الصوتية..." else "Synthesizing speech and audio effects..."
@@ -1511,7 +1597,9 @@ class IraqiAiViewModel(
                     )
                 },
                 onFailure = { err ->
-                    AudioStudioUiState.Error(err.localizedMessage ?: "Audio generation failed")
+                    AudioStudioUiState.Error(
+                        friendlyApiError(err.message, isAr)
+                    )
                 }
             )
         }
