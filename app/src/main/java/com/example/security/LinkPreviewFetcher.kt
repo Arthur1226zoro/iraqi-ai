@@ -61,7 +61,7 @@ object LinkPreviewFetcher {
                 url = url,
                 platform = platform,
                 title = metadata.first,
-                description = metadata.second,
+                description = metadata.second?.let { "Creator: " + it },
                 status = "Public oEmbed metadata retrieved; media itself was not downloaded"
             )
         }
