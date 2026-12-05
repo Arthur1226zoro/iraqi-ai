@@ -197,12 +197,11 @@ fun ChatScreen(
             .imePadding()
     ) {
                     // 2. Chat Message List or Welcome Empty State
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-{
-
+                    Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
             if (messages.isEmpty() && streamingReply == null && !isGenerating) {
                 ChatEmptyState(
                     isArabic = isArabic,
@@ -257,7 +256,6 @@ fun ChatScreen(
                 }
             }
         }
-
         // 3. Error / Voice Live Status Banners
         AnimatedVisibility(visible = chatError != null || voiceError != null || pendingVoicePermissionDenied) {
             Surface(
