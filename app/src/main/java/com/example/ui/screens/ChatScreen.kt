@@ -1,5 +1,4 @@
 package com.example.ui.screens
-
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -197,183 +196,13 @@ fun ChatScreen(
             .fillMaxSize()
             .imePadding()
     ) {
-        // 1. Expert Domain & AI Mood Ribbon + Long-Term Memory Pill
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.7f),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                // Domains row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ExpertDomain.entries.forEach { domain ->
-                        val selected = domain == selectedDomain
-                        FilterChip(
-                            selected = selected,
-                            onClick = { viewModel.setDomain(domain) },
-                            label = {
-                                Text(
-                                    text = if (isArabic) domain.labelAr else domain.labelEn,
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            ),
-                            modifier = Modifier.testTag("domain_chip_${domain.name}")
-                        )
-                    }
-                }
+                    // 2. Chat Message List or Welcome Empty State
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+{
 
-                // Moods + Voice Profile + Memory row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (!activeConversation?.memorySummary.isNullOrBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = IraqiGold.copy(alpha = 0.16f),
-                            modifier = Modifier
-                                .clickable { showMemoryDialog = true }
-                                .testTag("memory_summary_pill")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Memory,
-                                    contentDescription = "Long Term Memory",
-                                    tint = IraqiGold,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = if (isArabic) "الذاكرة الطويلة نشطة" else "Memory Active",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = IraqiGold
-                                )
-                            }
-                        }
-                    }
-
-                    // Voice Profile dropdown chip
-                    Box {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier
-                                .clickable { showVoiceMenu = true }
-                                .testTag("voice_profile_selector")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.RecordVoiceOver,
-                                    contentDescription = "Voice Profile",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = if (isArabic) prefs.voiceProfile.labelAr else prefs.voiceProfile.labelEn,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                        DropdownMenu(
-                            expanded = showVoiceMenu,
-                            onDismissRequest = { showVoiceMenu = false }
-                        ) {
-                            VoiceProfile.entries.forEach { profile ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(if (isArabic) profile.labelAr else profile.labelEn)
-                                    },
-                                    onClick = {
-                                        viewModel.setVoiceProfile(profile)
-                                        showVoiceMenu = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    // Auto-Speak toggle pill
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (prefs.autoSpeak) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier
-                            .clickable { viewModel.setAutoSpeak(!prefs.autoSpeak) }
-                            .testTag("auto_speak_toggle")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (prefs.autoSpeak) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
-                                contentDescription = "Auto Speak",
-                                tint = if (prefs.autoSpeak) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = if (isArabic) "نطق تلقائي" else "Auto-Speak",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-
-                    // AI Mood pills
-                    AiMood.entries.forEach { mood ->
-                        val selected = mood == selectedMood
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                            modifier = Modifier
-                                .border(
-                                    1.dp,
-                                    if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                                    RoundedCornerShape(20.dp)
-                                )
-                                .clickable { viewModel.setMood(mood) }
-                                .testTag("mood_chip_${mood.name}")
-                        ) {
-                            Text(
-                                text = if (isArabic) mood.labelAr else mood.labelEn,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2. Chat Message List or Welcome Empty State
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
             if (messages.isEmpty() && streamingReply == null && !isGenerating) {
                 ChatEmptyState(
                     isArabic = isArabic,
@@ -564,145 +393,34 @@ fun ChatScreen(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
-
-                        IconButton(
-                            onClick = {
-                                documentPickerLauncher.launch(arrayOf("*/*"))
-                            },
-                            modifier = Modifier.testTag("attach_unlimited_files_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AttachFile,
-                                contentDescription = "Attach Unlimited Files",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-
-                        IconButton(
-                            onClick = {
-                                val granted = ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.RECORD_AUDIO
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (granted) {
-                                    if (!voiceChatMode) {
-                                        viewModel.setVoiceChatMode(true)
-                                        viewModel.voiceManager.startListening(isArabic) { spoken ->
-                                            viewModel.sendChatMessage(spoken)
-                                        }
-                                    } else {
-                                        viewModel.setVoiceChatMode(false)
-                                    }
-                                } else {
-                                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                IconButton(
+                    onClick = {
+                        val granted = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (granted) {
+                            if (!voiceChatMode) {
+                                viewModel.setVoiceChatMode(true)
+                                viewModel.voiceManager.startListening(isArabic) { spoken ->
+                                    viewModel.sendChatMessage(spoken)
                                 }
-                            },
-                            modifier = Modifier.testTag("voice_chat_toggle_button")
-                        ) {
-                            Icon(
-                                imageVector = if (voiceChatMode) Icons.Rounded.MicOff else Icons.Rounded.GraphicEq,
-                                contentDescription = "Voice Chat Mode",
-                                tint = if (voiceChatMode) IraqiRed else MaterialTheme.colorScheme.tertiary
-                            )
-                        }
-
-                        // Live Google Search Grounding toggle
-                        val webSearchActive = prefs.webSearchEnabled
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = if (webSearchActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .border(
-                                    1.dp,
-                                    if (webSearchActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                                    RoundedCornerShape(18.dp)
-                                )
-                                .clickable { viewModel.toggleWebSearch() }
-                                .testTag("web_search_toggle_button")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.TravelExplore,
-                                    contentDescription = if (isArabic) "البحث في الويب" else "Web Search",
-                                    tint = if (webSearchActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                                Text(
-                                    text = if (isArabic) {
-                                        if (webSearchActive) "بحث الويب" else "بحث متوقف"
-                                    } else {
-                                        if (webSearchActive) "Web Search" else "Web Off"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (webSearchActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            } else {
+                                viewModel.setVoiceChatMode(false)
                             }
+                        } else {
+                            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         }
-
-                        // Text-to-Video Studio shortcut pill
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .clickable { viewModel.openInVideoStudio(inputText) }
-                                .testTag("composer_text_to_video_button")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MovieCreation,
-                                    contentDescription = if (isArabic) "تحويل النص إلى فيديو" else "Text to Video",
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                                Text(
-                                    text = if (isArabic) "تحويل النص إلى فيديو" else "Text to Video",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            }
-                        }
-
-                        // Text-to-Voice Studio shortcut pill
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .clickable { viewModel.openInVoiceStudio(inputText) }
-                                .testTag("composer_text_to_voice_button")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.RecordVoiceOver,
-                                    contentDescription = if (isArabic) "تحويل النص إلى صوت" else "Text to Voice",
-                                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                                Text(
-                                    text = if (isArabic) "تحويل النص إلى صوت" else "Text to Voice",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
-                            }
-                        }
+                    },
+                    modifier = Modifier.testTag("voice_chat_toggle_button")
+                ) {
+                    Icon(
+                        imageVector = if (voiceChatMode) Icons.Rounded.MicOff else Icons.Rounded.GraphicEq,
+                        contentDescription = "Voice Chat Mode",
+                        tint = if (voiceChatMode) IraqiRed else MaterialTheme.colorScheme.tertiary
+                    )
+                }
+            }
 
                         if (attachments.isNotEmpty()) {
                             Text(
