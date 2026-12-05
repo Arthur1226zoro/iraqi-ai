@@ -6,6 +6,8 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.io.File
+import java.io.FileInputStream
+import java.net.InetAddress
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -159,13 +161,101 @@ class SecurityShieldManager(
      */
     fun isSafeExternalUrl(value: String): Boolean {
         return try {
-            val uri = Uri.parse(value.trim())
-            uri.scheme.equals("https", ignoreCase = true) &&
-                !uri.host.isNullOrBlank() &&
-                uri.userInfo == null
+            val normalized = value.trim()
+            if (normalized.isBlank() || normalized.any { it.code < 0x20 }) return false
+            val uri = Uri.parse(normalized)
+            val host = uri.host?.lowercase() ?: return false
+            if (!uri.scheme.equals("https", ignoreCase = true) || uri.userInfo != null) return false
+            if (uri.port != -1 && uri.port != 443) return false
+            if (host == "localhost" || host.endsWith(".localhost") ||
+                host.endsWith(".local") || host.endsWith(".internal") ||
+                host.contains("..")
+            ) return false
+
+            // Reject literal private, loopback, link-local, and multicast IPs.
+            val address = runCatching { InetAddress.getByName(host) }.getOrNull()
+            if (address != null && (address.isAnyLocalAddress || address.isLoopbackAddress ||
+                    address.isLinkLocalAddress || address.isSiteLocalAddress ||
+                    address.isMulticastAddress)
+            ) return false
+            true
         } catch (_: Exception) {
             false
         }
+    }
+
+    /** AES-GCM encrypted value stored in app-private SharedPreferences. */
+    @Synchronized
+    fun putEncryptedPreference(name: String, value: String): Boolean {
+        if (name.isBlank()) return false
+        val encrypted = encryptString(value) ?: return false
+        return preferences.edit()
+            .putString("enc_" + sha256(name).take(32), encrypted)
+            .commit()
+    }
+
+    /** Returns null for missing, corrupted, or unauthenticated values. */
+    @Synchronized
+    fun getDecryptedPreference(name: String): String? {
+        if (name.isBlank()) return null
+        val encrypted = preferences.getString("enc_" + sha256(name).take(32), null) ?: return null
+        return decryptString(encrypted)
+    }
+
+    /** Resolves a relative path and rejects traversal outside the trusted root. */
+    fun resolveSafeChild(root: File, relativePath: String): File? {
+        return try {
+            if (relativePath.isBlank() || relativePath.contains('\u0000')) return null
+            val canonicalRoot = root.canonicalFile
+            val child = File(canonicalRoot, relativePath).canonicalFile
+            val prefix = canonicalRoot.path + File.separator
+            child.takeIf { it.path.startsWith(prefix) && it != canonicalRoot }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Checks a bounded local attachment and recognizes common file signatures.
+     * Supported signatures: JPEG, PNG, PDF, and ZIP. This is validation, not antivirus.
+     */
+    fun detectSupportedAttachmentType(
+        file: File,
+        maxSizeBytes: Long = 20L * 1024L * 1024L
+    ): String? {
+        return try {
+            if (!file.exists() || !file.isFile || file.length() !in 1..maxSizeBytes) return null
+            val header = ByteArray(8)
+            val count = FileInputStream(file).use { it.read(header) }
+            when {
+                count >= 8 && header[0] == 0x89.toByte() && header[1] == 0x50.toByte() &&
+                    header[2] == 0x4E.toByte() && header[3] == 0x47.toByte() -> "image/png"
+                count >= 3 && header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte() &&
+                    header[2] == 0xFF.toByte() -> "image/jpeg"
+                count >= 5 && String(header, 0, 5, Charsets.US_ASCII) == "%PDF-" -> "application/pdf"
+                count >= 4 && header[0] == 0x50.toByte() && header[1] == 0x4B.toByte() &&
+                    header[2] in listOf(0x03.toByte(), 0x05.toByte(), 0x07.toByte()) &&
+                    header[3] in listOf(0x04.toByte(), 0x06.toByte(), 0x08.toByte()) -> "application/zip"
+                else -> null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Removes control characters and bounds untrusted text before it reaches prompts/UI. */
+    fun sanitizeExternalText(value: String, maxChars: Int = 12_000): String {
+        return value.filter { it == '\n' || it == '\r' || it == '\t' || it.code >= 0x20 }
+            .take(maxChars.coerceIn(1, 50_000))
+            .trim()
+    }
+
+    /** Redacts common credential forms before diagnostic text is displayed or logged. */
+    fun redactSensitiveText(value: String): String {
+        return value
+            .replace(Regex("(?i)(bearer\\s+)[A-Za-z0-9._~+/-]+=*"), "$1[REDACTED]")
+            .replace(Regex("(?i)(api[_ -]?key\\s*[:=]\\s*)[^\\s,;]+"), "$1[REDACTED]")
+            .replace(Regex("(?i)(access[_ -]?token\\s*[:=]\\s*)[^\\s,;]+"), "$1[REDACTED]")
     }
 
     /**
