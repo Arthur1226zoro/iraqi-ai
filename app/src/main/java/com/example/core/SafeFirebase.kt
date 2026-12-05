@@ -4,9 +4,6 @@ import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.ktx.auth
-import com.google.firebase.ktx.Firebase
-
 object SafeFirebase {
     @Volatile
     private var initialized = false
@@ -36,7 +33,8 @@ object SafeFirebase {
     fun authOrNull(context: Context): FirebaseAuth? {
         return try {
             if (!ensureInitialized(context)) return null
-            Firebase.auth
+            FirebaseAuth.getInstance()
+
         } catch (_: Throwable) {
             null
         }
