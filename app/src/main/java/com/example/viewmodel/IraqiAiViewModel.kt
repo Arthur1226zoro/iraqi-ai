@@ -127,7 +127,9 @@ class IraqiAiViewModel(
             "invalid api key",
             "missing api key",
             "api key is missing",
-            "unauthorized api key"
+            "unauthorized api key",
+            "default firebaseapp is not initialized",
+            "no default firebaseapp"
         ).any { normalized.contains(it) }
 
         return if (invalidKey) {
