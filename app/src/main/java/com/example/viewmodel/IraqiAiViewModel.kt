@@ -144,29 +144,20 @@ class IraqiAiViewModel(
         _activeConversationId.flatMapLatest { convId ->
             if (convId.isBlank()) {
                 flowOf(StreamState.Success(emptyList()))
-            } else {
-                repository.observeMessages(currentUserId, convId)
-                                if (firestoreError == null && error is CancellationException) throw error
-            val rootError = firestoreError ?: error
-            Log.w(TAG, "Error observing messages", rootError)
-            emit(
-                StreamState.Error(
-                    sanitizeUiError(rootError.localizedMessage) ?: "Failed to load messages"
-                )
-            )
-
-                            .firstOrNull()
-                        if (firestoreError == null && error is CancellationException) throw error
-                        val rootError = firestoreError ?: error
-                        Log.w(TAG, "Error observing messages", rootError)
-                        emit(StreamState.Error(rootError.localizedMessage ?: "Failed to load messages"))
+                           repository.observeMessages(currentUserId, convId)
+                    .catch { error ->
+                        if (error is CancellationException) throw error
+                        Log.w(TAG, "Error observing messages", error)
+                        emit(
+                            StreamState.Error(
+                                sanitizeUiError(error.localizedMessage) ?: "Failed to load messages"
+                            )
+                        )
                     }
-                        if (firestoreError == null && error is CancellationException) throw error
-            emit(
-                StreamState.Error(
-                    sanitizeUiError((firestoreError ?: error).localizedMessage) ?: "Failed to load image history"
-                )
-            )
+            }
+        }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), StreamState.Loading)
+ 
     val generatedImagesHistory: StateFlow<StreamState<List<GeneratedImageRecord>>> =
         repository.observeGeneratedImages(currentUserId)
             .map<List<GeneratedImageRecord>, StreamState<List<GeneratedImageRecord>>> { StreamState.Success(it) }
