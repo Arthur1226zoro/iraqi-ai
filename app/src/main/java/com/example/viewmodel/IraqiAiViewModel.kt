@@ -124,40 +124,36 @@ class IraqiAiViewModel(
                 }
                 StreamState.Success(list)
             }
-                    .catch { error ->
-            val firestoreError = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
-                .firstOrNull()
-            if (firestoreError == null && error is CancellationException) throw error
-            val rootError = firestoreError ?: error
-            Log.w(TAG, "Error observing conversations", rootError)
-            emit(
-                StreamState.Error(
-                    sanitizeUiError(rootError.localizedMessage) ?: "Failed to load conversations"
-                )
-            )
-        }
-
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val rootError = firestoreError ?: error
+                Log.w(TAG, "Error observing conversations", rootError)
+                emit(StreamState.Error(rootError.localizedMessage ?: "Failed to load conversations"))
+            }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), StreamState.Loading)
 
     val messagesState: StateFlow<StreamState<List<ChatMessage>>> =
         _activeConversationId.flatMapLatest { convId ->
             if (convId.isBlank()) {
                 flowOf(StreamState.Success(emptyList()))
-                           repository.observeMessages(currentUserId, convId)
+            } else {
+                repository.observeMessages(currentUserId, convId)
+                    .map<List<ChatMessage>, StreamState<List<ChatMessage>>> { StreamState.Success(it) }
                     .catch { error ->
-                        if (error is CancellationException) throw error
-                        Log.w(TAG, "Error observing messages", error)
-                        emit(
-                            StreamState.Error(
-                                sanitizeUiError(error.localizedMessage) ?: "Failed to load messages"
-                            )
-                        )
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        val rootError = firestoreError ?: error
+                        Log.w(TAG, "Error observing messages", rootError)
+                        emit(StreamState.Error(rootError.localizedMessage ?: "Failed to load messages"))
                     }
             }
-        }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), StreamState.Loading)
- 
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), StreamState.Success(emptyList()))
+
     val generatedImagesHistory: StateFlow<StreamState<List<GeneratedImageRecord>>> =
         repository.observeGeneratedImages(currentUserId)
             .map<List<GeneratedImageRecord>, StreamState<List<GeneratedImageRecord>>> { StreamState.Success(it) }
@@ -370,8 +366,7 @@ class IraqiAiViewModel(
                     _activeConversationId.value = ""
                 }
             }.onFailure {
-                _chatError.value = sanitizeUiError(it.localizedMessage) ?: "Failed to delete conversation"
-
+                _chatError.value = it.localizedMessage ?: "Failed to delete conversation"
             }
         }
     }
@@ -484,7 +479,16 @@ class IraqiAiViewModel(
                         domain = _selectedDomain.value.name,
                         mood = _selectedMood.value.name
                     )
-                    _chatError.value = sanitizeUiError(createResult.exceptionOrNull()?.localizedMessage) ?: "Could not create conversation"
+                    if (createResult.isFailure) {
+                        _chatError.value = createResult.exceptionOrNull()?.localizedMessage ?: "Could not create conversation"
+                        _isGeneratingChat.value = false
+                        _streamingReply.value = null
+                        _streamingCitations.value = emptyList()
+                        return@launch
+                    }
+                    convId = createResult.getOrThrow()
+                    _activeConversationId.value = convId
+                }
 
                 val attachmentSummary = currentAttachmentsSnapshot.joinToString(" | ") {
                     "${it.displayName}${if (it.indexedSummary.isNotBlank()) ": ${it.indexedSummary.take(120)}" else ""}"
@@ -516,17 +520,14 @@ class IraqiAiViewModel(
                     webSearchEnabled = preferences.value.webSearchEnabled,
                     onChunk = { partial, partialCitations ->
                         _streamingReply.value = partial
-                                    if (fullReply.isBlank()) {
-                _chatError.value = sanitizeUiError(
-                    if (preferences.value.isArabic) {
-                        "لم يُرجع النموذج نصاً. يرجى المحاولة مرة أخرى."
-                    } else {
-                        "Model returned an empty response. Please try again."
+                        _streamingCitations.value = partialCitations
                     }
                 )
-                return@launch
-            }
-    
+
+                val fullReply = streamResult.text
+                val encodedCitations = CitationCodec.encode(streamResult.citations)
+
+                _streamingReply.value = null
                 _streamingCitations.value = emptyList()
                 if (fullReply.isBlank()) {
                     _chatError.value = if (preferences.value.isArabic) {
@@ -569,37 +570,33 @@ class IraqiAiViewModel(
                     }
                 }
 
-                                try {
-                    repository.updateConversation(
-                        userId = currentUserId,
-                        conversationId = convId,
-                        memorySummary = updatedMemory,
-                        messageCount = newTotal,
-                        summarizedCount = updatedSummarizedCount
-                    )
-                } catch (e: TimeoutCancellationException) {
-                    Log.e(TAG, "Chat generation timed out", e)
-                    _chatError.value = sanitizeUiError(
-                        if (preferences.value.isArabic) {
-                            "انتهت مهلة الاتصال بالذكاء الاصطناعي. حاول مجدداً."
-                        } else {
-                            "AI generation timed out. Please try again."
-                        }
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e(TAG, "Chat generation failed", e)
-                    _chatError.value = sanitizeUiError(
-                        e.localizedMessage ?: "Failed to generate response."
-                    )
-                } finally {
-                    _streamingReply.value = null
-                    _streamingCitations.value = emptyList()
-                    _isGeneratingChat.value = false
+                repository.updateConversation(
+                    userId = currentUserId,
+                    conversationId = convId,
+                    memorySummary = updatedMemory,
+                    messageCount = newTotal,
+                    summarizedCount = updatedSummarizedCount
+                )
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Chat generation timed out", e)
+                _chatError.value = if (preferences.value.isArabic) {
+                    "انتهت مهلة الاتصال بالذكاء الاصطناعي. حاول مجدداً."
+                } else {
+                    "AI generation timed out. Please try again."
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Chat generation failed", e)
+                _chatError.value = e.localizedMessage ?: "Failed to generate response."
+            } finally {
+                _streamingReply.value = null
+                _streamingCitations.value = emptyList()
+                _isGeneratingChat.value = false
             }
         }
+    }
+
     // --- Image Studio ---
     fun setImageQuality(preset: ImageQualityPreset) {
         _selectedImageQuality.value = preset
@@ -646,62 +643,18 @@ class IraqiAiViewModel(
                         aspectRatio = _selectedAspectRatio.value.ratioValue,
                         localFileName = "unsaved_preview"
                     )
-                            } else {
+                } else {
+                    _imageGenState.value = ImageGenUiState.Error(
+                        if (preferences.value.isArabic) "لم يتم توليد صورة من النموذج." else "No image was returned by the model."
+                    )
+                }
+            } catch (e: TimeoutCancellationException) {
                 _imageGenState.value = ImageGenUiState.Error(
-                    sanitizeUiError(
-                        if (preferences.value.isArabic) {
-                            "لم يتم توليد صورة من النموذج."
-                        } else {
-                            "No image was returned by the model."
-                        }
-                    ) ?: "Image generation failed."
+                    if (preferences.value.isArabic) "انتهت مهلة توليد الصورة (60 ثانية)." else "Image generation timed out after 60 seconds."
                 )
-            }
-        } catch (e: TimeoutCancellationException) {
-            _imageGenState.value = ImageGenUiState.Error(
-                sanitizeUiError(
-                    if (preferences.value.isArabic) {
-                        "انتهت مهلة توليد الصورة (60 ثانية)."
-                    } else {
-                        "Image generation timed out after 60 seconds."
-                    }
-                ) ?: "Image generation timed out."
-            )
-        } catch (e: QuotaExceededException) {
-            _imageGenState.value = ImageGenUiState.Error(
-                sanitizeUiError(
-                    if (preferences.value.isArabic) {
-                        "تم تجاوز الحصة المتاحة. يرجى التحقق من خطة Firebase Blaze."
-                    } else {
-                        "Quota exceeded. Please check Firebase Blaze billing/quota."
-                    }
-                ) ?: "Quota exceeded."
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Image generation failed", e)
-            _imageGenState.value = ImageGenUiState.Error(
-                sanitizeUiError(e.localizedMessage) ?: "Image generation failed."
-            )
-        }
-    }
-}
-
-fun saveCurrentGeneratedImage() {
-    val current = _imageGenState.value as? ImageGenUiState.Success ?: return
-    viewModelScope.launch {
-        val result = MediaSaveHelper.saveBitmapToGallery(app, current.bitmap)
-        result.onSuccess { fileName ->
-            _imageGenState.value = current.copy(savedFileName = fileName)
-        }.onFailure { err ->
-            _imageGenState.value = ImageGenUiState.Error(
-                sanitizeUiError(err.localizedMessage) ?: "Save failed"
-            )
-        }
-    }
-}
-
+            } catch (e: QuotaExceededException) {
+                _imageGenState.value = ImageGenUiState.Error(
+                    if (preferences.value.isArabic) "تم تجاوز الحصة المتاحة. يرجى التحقق من خطة Blaze." else "Quota exceeded. Please check Firebase Blaze billing/quota."
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -758,11 +711,10 @@ fun saveCurrentGeneratedImage() {
                     _githubRepos.value = repos
                 }
                 _integrationStatusMessage.value = "Connected: $label"
-                        }.onFailure { err ->
+            }.onFailure { err ->
                 _githubConnectedUser.value = null
-                _integrationStatusMessage.value = sanitizeUiError(err.localizedMessage) ?: "GitHub verification failed"
+                _integrationStatusMessage.value = err.localizedMessage
             }
-
             _integrationBusy.value = false
         }
     }
@@ -819,8 +771,7 @@ fun saveCurrentGeneratedImage() {
                     )
                     _integrationStatusMessage.value = res.fold(
                         onSuccess = { "GitHub File Saved: $it" },
-                        onFailure = { "GitHub Error: ${sanitizeUiError(it.localizedMessage) ?: "Unknown GitHub error"}" }
-
+                        onFailure = { "GitHub Error: ${it.localizedMessage}" }
                     )
                 }
                 is PendingExternalAction.GitHubCreateRepo -> {
@@ -833,8 +784,7 @@ fun saveCurrentGeneratedImage() {
                     res.onSuccess { repo ->
                         _githubRepos.value = listOf(repo) + _githubRepos.value
                         selectDefaultGitHubRepo(repo)
-                        _integrationStatusMessage.value = "GitHub Error: ${sanitizeUiError(err.localizedMessage) ?: "Unknown GitHub error"}"
-
+                        _integrationStatusMessage.value = "Created repository: ${repo.fullName}"
                     }.onFailure { err ->
                         _integrationStatusMessage.value = "GitHub Error: ${err.localizedMessage}"
                     }
@@ -843,7 +793,7 @@ fun saveCurrentGeneratedImage() {
                     val res = integrationsBridge.executeEndpoint(action.endpoint, action.body)
                     val msg = res.fold(
                         onSuccess = { it },
-                        onFailure = { "Webhook Error: ${sanitizeUiError(it.localizedMessage) ?: "Unknown webhook error"}" }
+                        onFailure = { "Webhook Error: ${it.localizedMessage}" }
                     )
                     _endpoints.value = _endpoints.value.map {
                         if (it.id == action.endpoint.id) it.copy(lastResult = msg) else it
@@ -943,8 +893,7 @@ fun saveCurrentGeneratedImage() {
                                 fileName = saved.fileName
                             )
                         },
-                                      onFailure = { err -> ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "Failed to save PDF") }
-
+                        onFailure = { err -> ConverterUiState.Error(err.localizedMessage ?: "Failed to save PDF") }
                     )
                 },
                 onFailure = { err ->
@@ -993,7 +942,7 @@ fun saveCurrentGeneratedImage() {
         }
     }
 
-        fun setPdfRenderDpi(dpi: PdfRenderDpi) {
+    fun setPdfRenderDpi(dpi: PdfRenderDpi) {
         _pdfRenderDpi.value = dpi
     }
 
@@ -1004,9 +953,7 @@ fun saveCurrentGeneratedImage() {
     fun loadPdfForImages(pdfUri: Uri) {
         viewModelScope.launch {
             val isAr = preferences.value.isArabic
-            _converterUiState.value = ConverterUiState.Busy(
-                if (isAr) "جارٍ تحميل صفحات PDF..." else "Rendering PDF pages..."
-            )
+            _converterUiState.value = ConverterUiState.Busy(if (isAr) "جاري تحويل صفحات PDF..." else "Rendering PDF pages...")
             val res = DocumentConverterEngine.renderPdfPages(
                 context = app,
                 pdfUri = pdfUri,
@@ -1020,9 +967,7 @@ fun saveCurrentGeneratedImage() {
                     )
                 },
                 onFailure = { err ->
-                    _converterUiState.value = ConverterUiState.Error(
-                        sanitizeUiError(err.localizedMessage) ?: "Failed to read PDF."
-                    )
+                    _converterUiState.value = ConverterUiState.Error(err.localizedMessage ?: "Failed to read PDF")
                 }
             )
         }
@@ -1046,13 +991,12 @@ fun saveCurrentGeneratedImage() {
                         if (it.pageIndex == pageIndex) it.copy(savedFileName = saved.fileName) else it
                     }
                     _converterUiState.value = ConverterUiState.Success(
-                        if (isAr) "تم حفظ الصفحة ${pageIndex + 1}: ${saved.fileName}" else "Saved page ${pageIndex + 1}: ${saved.fileName}"
+                        if (isAr) "تم حفظ الصفحة ${pageIndex + 1}: ${saved.fileName}" else "Saved page ${pageIndex + 1}: ${saved.fileName}",
+                        saved.fileName
                     )
                 },
                 onFailure = { err ->
-                    _converterUiState.value = ConverterUiState.Error(
-                        sanitizeUiError(err.localizedMessage) ?: "Save failed"
-                    )
+                    _converterUiState.value = ConverterUiState.Error(err.localizedMessage ?: "Save failed")
                 }
             )
         }
@@ -1080,169 +1024,178 @@ fun saveCurrentGeneratedImage() {
                         mimeType = "application/zip"
                     )
                     _converterUiState.value = saveRes.fold(
-                                    onSuccess = { saved ->
-                ConverterUiState.Success(
-                    message = if (isAr) "تم تنزيل الأرشيف (${pages.size} صفحات): ${saved.fileName}" else "Downloaded ZIP (${pages.size} pages): ${saved.fileName}",
-                    fileName = saved.fileName
-                )
-                            onFailure = { err -> ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "ZIP save failed") }
-                },
-                onFailure = { err ->
-                    _converterUiState.value = ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "ZIP build failed")
-                }
-            )
-
-            
-fun loadImagesForFormatConversion(uris: List<Uri>) {
-    if (uris.isEmpty()) return
-    viewModelScope.launch {
-        val isAr = preferences.value.isArabic
-        _converterUiState.value = ConverterUiState.Busy(if (isAr) "جاري تحميل الصور..." else "Loading images...")
-        val loaded = kotlinx.coroutines.withContext(Dispatchers.IO) {
-            uris.mapIndexedNotNull { idx, uri ->
-                val (bmp, _) = attachmentProcessor.decodeAndCompressImage(uri, maxDim = 2048)
-                bmp?.let {
-                    BatchImageConvertItem(
-                        id = "${System.currentTimeMillis()}_$idx",
-                        displayName = uri.lastPathSegment ?: "image_${idx + 1}",
-                        bitmap = it
-                    )
-                }
-            }
-        }
-        _batchConvertImages.value = loaded
-        _converterUiState.value = if (loaded.isEmpty()) {
-            ConverterUiState.Error(
-                sanitizeUiError(
-                    if (isAr) "تعذر فك تشفير الصور المحددة." else "Failed to decode images."
-                ) ?: "Failed to decode images."
-            )
-        } else {
-            ConverterUiState.Idle
-        }
-    }
-}
-
-fun setImageConvertTargetFormat(format: TargetImageFormat) {
-    _imageConvertTargetFormat.value = format
-}
-
-fun setImageConvertQuality(quality: Int) {
-    _imageConvertQuality.value = quality.coerceIn(25, 100)
-}
-
-fun exportConvertedImages(asZip: Boolean) {
-    val items = _batchConvertImages.value
-    if (items.isEmpty()) return
-    viewModelScope.launch {
-        val isAr = preferences.value.isArabic
-        val format = _imageConvertTargetFormat.value
-        val q = _imageConvertQuality.value
-        _converterUiState.value = ConverterUiState.Busy(if (isAr) "جاري تحويل الصور إلى ${format.label}..." else "Converting images to ${format.label}...")
-        if (asZip) {
-            val zipRes = DocumentConverterEngine.buildImagesZipBytes(
-                items = items.map { it.displayName to it.bitmap },
-                format = format,
-                quality = q
-            )
-            zipRes.fold(
-                onSuccess = { bytes ->
-                    val res = MediaSaveHelper.saveDocumentBytesToDownloads(
-                        context = app,
-                        bytes = bytes,
-                        fileName = "IraqiAI_Images_${format.extension}_${System.currentTimeMillis()}.zip",
-                        mimeType = "application/zip"
-                    )
-                                        _converterUiState.value = res.fold(
                         onSuccess = { saved ->
                             ConverterUiState.Success(
-                                message = if (isAr) "تم حفظ حزمة الصور ZIP: ${saved.fileName}" else "Saved image ZIP: ${saved.fileName}",
-                                fileName = saved.fileName
+                                if (isAr) "تم تنزيل الحزمة (${pages.size} صفحات): ${saved.fileName}" else "Downloaded ZIP (${pages.size} pages): ${saved.fileName}",
+                                saved.fileName
                             )
                         },
-                        onFailure = { err ->
-                            ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "ZIP save failed")
-                        }
+                        onFailure = { err -> ConverterUiState.Error(err.localizedMessage ?: "ZIP save failed") }
                     )
                 },
                 onFailure = { err ->
-                    _converterUiState.value = ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "ZIP build failed")
+                    _converterUiState.value = ConverterUiState.Error(err.localizedMessage ?: "ZIP build failed")
                 }
             )
         }
     }
 
-        }
-fun setTargetStructuredFormat(format: StructuredFormat) {
-    _targetStructuredFormat.value = format
-}
-
-fun convertStructuredData(sourceText: String, target: StructuredFormat) {
-    _targetStructuredFormat.value = target
-    _structuredOutput.value = DocumentConverterEngine.convertStructuredText(sourceText, target)
-}
-
-fun exportStructuredFile(content: String, format: StructuredFormat) {
-    if (content.isBlank()) return
-    viewModelScope.launch {
-        val isAr = preferences.value.isArabic
-        val fileName = "IraqiAI_Export_${System.currentTimeMillis()}.${format.ext}"
-        val res = MediaSaveHelper.saveDocumentBytesToDownloads(
-            context = app,
-            bytes = content.toByteArray(Charsets.UTF_8),
-            fileName = fileName,
-            mimeType = format.mimeType
-        )
-        _converterUiState.value = res.fold(
-            onSuccess = { saved ->
-                ConverterUiState.Success(
-                    if (isAr) "تم حفظ الملف: ${saved.fileName}" else "Saved file: ${saved.fileName}",
-                    saved.fileName
-                )
-            },
-            onFailure = { err -> ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "Save failed") }
-        )
-    }
-}
-
-fun extractTextViaOcr(uri: Uri, isPdf: Boolean) {
-    viewModelScope.launch {
-        val isAr = preferences.value.isArabic
-        _converterUiState.value = ConverterUiState.Busy(
-            if (isAr) "جاري استخراج النص بالذكاء الاصطناعي..." else "Extracting text with Iraqi AI Vision..."
-        )
-        try {
-            val bitmaps: List<Bitmap> = if (isPdf) {
-                DocumentConverterEngine.renderPdfPages(app, uri, scale = 1.8f, maxPages = 8)
-                    .getOrElse { emptyList() }
-                    .map { it.bitmap }
+    fun loadImagesForFormatConversion(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val isAr = preferences.value.isArabic
+            _converterUiState.value = ConverterUiState.Busy(if (isAr) "جاري تحميل الصور..." else "Loading images...")
+            val loaded = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                uris.mapIndexedNotNull { idx, uri ->
+                    val (bmp, _) = attachmentProcessor.decodeAndCompressImage(uri, maxDim = 2048)
+                    bmp?.let {
+                        BatchImageConvertItem(
+                            id = "${System.currentTimeMillis()}_$idx",
+                            displayName = uri.lastPathSegment ?: "image_${idx + 1}",
+                            bitmap = it
+                        )
+                    }
+                }
+            }
+            _batchConvertImages.value = loaded
+            _converterUiState.value = if (loaded.isEmpty()) {
+                ConverterUiState.Error(if (isAr) "تعذر قراءة الصور المختارة." else "Failed to decode images.")
             } else {
-                val (bmp, _) = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                    attachmentProcessor.decodeAndCompressImage(uri, maxDim = 1600)
-                }
-                listOfNotNull(bmp)
+                ConverterUiState.Idle
             }
-            if (bitmaps.isEmpty()) {
-                _converterUiState.value = ConverterUiState.Error(
-                    sanitizeUiError(
-                        if (isAr) "تعذر قراءة صفحات الملف." else "Could not decode pages for OCR."
-                    ) ?: "Could not decode pages for OCR."
-                )
-                return@launch
-            }
-            val fileName = uri.lastPathSegment ?: "document"
-            val extracted = aiEngine.extractTextFromImages(bitmaps, fileName, isAr)
-            _structuredOutput.value = extracted
-            _converterText.value = extracted
-            _converterUiState.value = ConverterUiState.Success(
-                if (isAr) "تم استخراج النص بنجاح (${extracted.length} حرف)." else "Extracted ${extracted.length} characters."
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            _converterUiState.value = ConverterUiState.Error(sanitizeUiError(e.localizedMessage) ?: "Text extraction failed")
         }
+    }
 
+    fun setImageConvertTargetFormat(format: TargetImageFormat) {
+        _imageConvertTargetFormat.value = format
+    }
+
+    fun setImageConvertQuality(quality: Int) {
+        _imageConvertQuality.value = quality.coerceIn(25, 100)
+    }
+
+    fun exportConvertedImages(asZip: Boolean) {
+        val items = _batchConvertImages.value
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            val isAr = preferences.value.isArabic
+            val format = _imageConvertTargetFormat.value
+            val q = _imageConvertQuality.value
+            _converterUiState.value = ConverterUiState.Busy(if (isAr) "جاري تحويل الصور إلى ${format.label}..." else "Converting images to ${format.label}...")
+            if (asZip) {
+                val zipRes = DocumentConverterEngine.buildImagesZipBytes(
+                    items = items.map { it.displayName to it.bitmap },
+                    format = format,
+                    quality = q
+                )
+                zipRes.fold(
+                    onSuccess = { bytes ->
+                        val res = MediaSaveHelper.saveDocumentBytesToDownloads(
+                            context = app,
+                            bytes = bytes,
+                            fileName = "IraqiAI_Images_${format.extension}_${System.currentTimeMillis()}.zip",
+                            mimeType = "application/zip"
+                        )
+                        _converterUiState.value = res.fold(
+                            onSuccess = { saved ->
+                                ConverterUiState.Success(
+                                    if (isAr) "تم حفظ حزمة الصور: ${saved.fileName}" else "Saved image ZIP: ${saved.fileName}",
+                                    saved.fileName
+                                )
+                            },
+                            onFailure = { err -> ConverterUiState.Error(err.localizedMessage ?: "ZIP save failed") }
+                        )
+                    },
+                    onFailure = { err -> _converterUiState.value = ConverterUiState.Error(err.localizedMessage ?: "ZIP failed") }
+                )
+            } else {
+                var savedCount = 0
+                val updated = items.mapIndexed { idx, item ->
+                    val res = MediaSaveHelper.saveBitmapWithFormat(
+                        context = app,
+                        bitmap = item.bitmap,
+                        format = format,
+                        quality = q,
+                        fileNamePrefix = "IraqiAI_Conv_${idx + 1}"
+                    )
+                    val savedName = res.getOrNull()?.fileName
+                    if (savedName != null) savedCount++
+                    item.copy(savedFileName = savedName ?: item.savedFileName)
+                }
+                _batchConvertImages.value = updated
+                _converterUiState.value = ConverterUiState.Success(
+                    if (isAr) "تم تحويل وحفظ $savedCount صورة بصيغة ${format.label}." else "Converted & saved $savedCount images as ${format.label}."
+                )
+            }
+        }
+    }
+
+    fun setTargetStructuredFormat(format: StructuredFormat) {
+        _targetStructuredFormat.value = format
+    }
+
+    fun convertStructuredData(sourceText: String, target: StructuredFormat) {
+        _targetStructuredFormat.value = target
+        _structuredOutput.value = DocumentConverterEngine.convertStructuredText(sourceText, target)
+    }
+
+    fun exportStructuredFile(content: String, format: StructuredFormat) {
+        if (content.isBlank()) return
+        viewModelScope.launch {
+            val isAr = preferences.value.isArabic
+            val fileName = "IraqiAI_Export_${System.currentTimeMillis()}.${format.ext}"
+            val res = MediaSaveHelper.saveDocumentBytesToDownloads(
+                context = app,
+                bytes = content.toByteArray(Charsets.UTF_8),
+                fileName = fileName,
+                mimeType = format.mimeType
+            )
+            _converterUiState.value = res.fold(
+                onSuccess = { saved ->
+                    ConverterUiState.Success(
+                        if (isAr) "تم حفظ الملف: ${saved.fileName}" else "Saved file: ${saved.fileName}",
+                        saved.fileName
+                    )
+                },
+                onFailure = { err -> ConverterUiState.Error(err.localizedMessage ?: "Save failed") }
+            )
+        }
+    }
+
+    fun extractTextViaOcr(uri: Uri, isPdf: Boolean) {
+        viewModelScope.launch {
+            val isAr = preferences.value.isArabic
+            _converterUiState.value = ConverterUiState.Busy(
+                if (isAr) "جاري استخراج النص بالذكاء الاصطناعي..." else "Extracting text with Iraqi AI Vision..."
+            )
+            try {
+                val bitmaps: List<Bitmap> = if (isPdf) {
+                    DocumentConverterEngine.renderPdfPages(app, uri, scale = 1.8f, maxPages = 8)
+                        .getOrElse { emptyList() }
+                        .map { it.bitmap }
+                } else {
+                    val (bmp, _) = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        attachmentProcessor.decodeAndCompressImage(uri, maxDim = 1600)
+                    }
+                    listOfNotNull(bmp)
+                }
+                if (bitmaps.isEmpty()) {
+                    _converterUiState.value = ConverterUiState.Error(
+                        if (isAr) "تعذر قراءة صفحات الملف." else "Could not decode pages for OCR."
+                    )
+                    return@launch
+                }
+                val fileName = uri.lastPathSegment ?: "document"
+                val extracted = aiEngine.extractTextFromImages(bitmaps, fileName, isAr)
+                _structuredOutput.value = extracted
+                _converterText.value = extracted
+                _converterUiState.value = ConverterUiState.Success(
+                    if (isAr) "تم استخراج النص بنجاح (${extracted.length} حرف)." else "Extracted ${extracted.length} characters."
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _converterUiState.value = ConverterUiState.Error(e.localizedMessage ?: "Text extraction failed")
             }
         }
     }
@@ -1342,82 +1295,80 @@ fun extractTextViaOcr(uri: Uri, isPdf: Boolean) {
                         aspect = aspect,
                         durationSeconds = duration.seconds
                     )
-                                if (extRes.isSuccess) {
-                val file = extRes.getOrThrow()
-                _videoGenState.value = VideoGenUiState.Ready(
-                    filePath = file.absolutePath,
-                    fileName = file.name,
-                    promptUsed = finalPrompt
-                )
-                return@launch
-            } else {
-                val errMsg = sanitizeUiError(extRes.exceptionOrNull()?.localizedMessage) ?: "External Video API error"
-                _videoGenState.value = VideoGenUiState.Error(
-                    sanitizeUiError(
-                        if (isAr) {
-                            "تعذر التوليد عبر واجهة الفيديو المربوطة: $errMsg. راجع رابط ومفتاح الموديل في الإعدادات."
-                        } else {
-                            "External Video API failed: $errMsg. Check your model URL and API key in settings."
-                        }
-                    ) ?: "External Video API error"
-                )
-                return@launch
-            }
-        }
-
-        // 2. Built-in AI Motion Storyboard-to-MP4 via Firebase AI Logic + MediaCodec
-        _videoGenState.value = VideoGenUiState.Generating(
-            0.16f,
-            if (isAr) "جاري تخطيط لقطات المشهد (${duration.keyframeCount} مشاهد متحركة)..." else "Planning ${duration.keyframeCount} keyframes..."
-        )
-        val beatPrompts = aiEngine.planVideoKeyframePrompts(
-            prompt = finalPrompt,
-            style = style,
-            motion = motion,
-            frameCount = duration.keyframeCount
-        )
-        val bitmaps = mutableListOf<Bitmap>()
-        beatPrompts.forEachIndexed { idx, beatPrompt ->
-            _videoGenState.value = VideoGenUiState.Generating(
-                progress = 0.22f + (0.50f * (idx.toFloat() / beatPrompts.size)),
-                status = if (isAr) {
-                    "جاري رسم اللقطة ${idx + 1} من ${beatPrompts.size}..."
-                } else {
-                    "Synthesizing scene frame ${idx + 1} of ${beatPrompts.size}..."
-                }
-            )
-            val refBmp = bitmaps.firstOrNull()
-            val bmp = aiEngine.generateOrEditImage(
-                prompt = beatPrompt,
-                quality = quality.imageQuality,
-                style = when (style) {
-                    VideoVisualStyle.CINEMATIC -> ImageStylePreset.CINEMATIC
-                    VideoVisualStyle.REALISTIC -> ImageStylePreset.REALISTIC
-                    VideoVisualStyle.ANIME -> ImageStylePreset.ANIME
-                    VideoVisualStyle.FANTASY -> ImageStylePreset.FANTASY
-                    VideoVisualStyle.SCI_FI -> ImageStylePreset.DIGITAL_ART
-                },
-                aspectRatio = aspect.imageAspect,
-                referenceBitmap = refBmp
-            )
-            if (bmp != null) {
-                bitmaps.add(bmp)
-            }
-        }
-
-        if (bitmaps.isEmpty()) {
-            _videoGenState.value = VideoGenUiState.Error(
-                sanitizeUiError(
-                    if (isAr) {
-                        "لم يرجع الموديل إطارات بصرية. يمكنك أيضاً ربط مفتاح/رابط موديل فيديو خارجي من الإعدادات."
+                    if (extRes.isSuccess) {
+                        val file = extRes.getOrThrow()
+                        _videoGenState.value = VideoGenUiState.Ready(
+                            filePath = file.absolutePath,
+                            fileName = file.name,
+                            promptUsed = finalPrompt
+                        )
+                        return@launch
                     } else {
-                        "No visual frames returned. You can also connect an external video model API key in Settings."
+                        val errMsg = extRes.exceptionOrNull()?.localizedMessage ?: "External Video API error"
+                        _videoGenState.value = VideoGenUiState.Error(
+                            if (isAr) {
+                                "تعذر التوليد عبر واجهة الفيديو المربوطة: $errMsg. راجع رابط ومفتاح الموديل في الإعدادات."
+                            } else {
+                                "External Video API failed: $errMsg. Check your model URL and API key in settings."
+                            }
+                        )
+                        return@launch
                     }
-                ) ?: "No visual frames returned."
-            )
-            return@launch
-        }
-_videoGenState.value = VideoGenUiState.Generating(
+                }
+
+                // 2. Built-in AI Motion Storyboard-to-MP4 via Firebase AI Logic + MediaCodec
+                _videoGenState.value = VideoGenUiState.Generating(
+                    0.16f,
+                    if (isAr) "جاري تخطيط لقطات المشهد (${duration.keyframeCount} مشاهد متسلسلة)..." else "Planning ${duration.keyframeCount} sequential storyboard scenes..."
+                )
+                val beatPrompts = aiEngine.planVideoKeyframePrompts(
+                    prompt = finalPrompt,
+                    style = style,
+                    motion = motion,
+                    frameCount = duration.keyframeCount
+                )
+
+                val bitmaps = mutableListOf<Bitmap>()
+                beatPrompts.forEachIndexed { idx, beatPrompt ->
+                    _videoGenState.value = VideoGenUiState.Generating(
+                        progress = 0.22f + (0.50f * (idx.toFloat() / beatPrompts.size)),
+                        status = if (isAr) {
+                            "جاري رسم اللقطة ${idx + 1} من ${beatPrompts.size}..."
+                        } else {
+                            "Synthesizing scene frame ${idx + 1} of ${beatPrompts.size}..."
+                        }
+                    )
+                    val refBmp = bitmaps.firstOrNull()
+                    val bmp = aiEngine.generateOrEditImage(
+                        prompt = beatPrompt,
+                        quality = quality.imageQuality,
+                        style = when (style) {
+                            VideoVisualStyle.CINEMATIC -> ImageStylePreset.CINEMATIC
+                            VideoVisualStyle.REALISTIC -> ImageStylePreset.REALISTIC
+                            VideoVisualStyle.ANIME -> ImageStylePreset.ANIME
+                            VideoVisualStyle.FANTASY,
+                            VideoVisualStyle.SCI_FI -> ImageStylePreset.DIGITAL_ART
+                        },
+                        aspectRatio = aspect.imageAspect,
+                        referenceBitmap = refBmp
+                    )
+                    if (bmp != null) {
+                        bitmaps.add(bmp)
+                    }
+                }
+
+                if (bitmaps.isEmpty()) {
+                    _videoGenState.value = VideoGenUiState.Error(
+                        if (isAr) {
+                            "لم يرجع الموديل إطارات بصرية. يمكنك أيضاً ربط مفتاح/رابط موديل فيديو خارجي من الإعدادات."
+                        } else {
+                            "No visual frames returned. You can also connect an external video model API key in Settings."
+                        }
+                    )
+                    return@launch
+                }
+
+                _videoGenState.value = VideoGenUiState.Generating(
                     0.75f,
                     if (isAr) "جاري إخراج الفيديو بصيغة MP4 وتطبيق حركة الكاميرا..." else "Encoding MP4 stream with camera motion & transitions..."
                 )
@@ -1448,28 +1399,26 @@ _videoGenState.value = VideoGenUiState.Generating(
                             promptUsed = finalPrompt
                         )
                     },
-                               onFailure = { err ->
+                    onFailure = { err ->
+                        VideoGenUiState.Error(err.localizedMessage ?: "Video encoding failed")
+                    }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: QuotaExceededException) {
                 _videoGenState.value = VideoGenUiState.Error(
-                    sanitizeUiError(err.localizedMessage) ?: "Video encoding failed"
+                    if (isAr) {
+                        "توليد المشاهد يتطلب تفعيل خطة Blaze في Firebase أو ربط رابط ومفتاح موديل فيديو خارجي في الإعدادات."
+                    } else {
+                        "Visual synthesis exceeded quota / requires Firebase Blaze billing, or configure an external Video API endpoint & key in Settings."
+                    }
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "Video generation failed", e)
+                _videoGenState.value = VideoGenUiState.Error(
+                    e.localizedMessage ?: if (isAr) "تعذر توليد الفيديو." else "Video generation failed."
                 )
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: QuotaExceededException) {
-            _videoGenState.value = VideoGenUiState.Error(
-                sanitizeUiError(
-                    if (isAr) {
-                        "تجاوز توليد المشاهد الحصة في Firebase Blaze، أو اربط رابط ومفتاح موديل فيديو خارجي في الإعدادات."
-                    } else {
-                        "Visual synthesis exceeded quota / requires Firebase Blaze billing, or configure an external video model API in Settings."
-                    }
-                ) ?: "Video generation quota exceeded."
-            )
-        } catch (e: Exception) {
-            Log.e(TAG, "Video generation failed", e)
-            _videoGenState.value = VideoGenUiState.Error(
-                sanitizeUiError(e.localizedMessage) ?: if (isAr) "تعذر توليد الفيديو." else "Video generation failed."
-            )
         }
     }
 
@@ -1482,13 +1431,12 @@ _videoGenState.value = VideoGenUiState.Generating(
             res.onSuccess { saved ->
                 _videoGenState.value = ready.copy(savedGalleryName = saved.fileName)
             }.onFailure { err ->
-                _videoGenState.value = VideoGenUiState.Error(
-                    sanitizeUiError(err.localizedMessage) ?: "Failed saving video"
-                )
+                _videoGenState.value = VideoGenUiState.Error(err.localizedMessage ?: "Failed saving video")
             }
         }
     }
- // --- Text-to-Speech & Custom Voice Studio Actions ---
+
+    // --- Text-to-Speech & Custom Voice Studio Actions ---
     fun openInVoiceStudio(prefillText: String = "") {
         if (prefillText.isNotBlank()) {
             _voiceStudioText.value = prefillText
@@ -1533,7 +1481,7 @@ _videoGenState.value = VideoGenUiState.Generating(
         _phoneCallEffectEnabled.value = enabled
     }
 
-        fun generateVoiceStudioAudio() {
+    fun generateVoiceStudioAudio() {
         val isAr = preferences.value.isArabic
         if (_audioStudioState.value is AudioStudioUiState.Generating) return
 
@@ -1563,7 +1511,7 @@ _videoGenState.value = VideoGenUiState.Generating(
                     )
                 },
                 onFailure = { err ->
-                    AudioStudioUiState.Error(sanitizeUiError(err.localizedMessage) ?: "Audio generation failed")
+                    AudioStudioUiState.Error(err.localizedMessage ?: "Audio generation failed")
                 }
             )
         }
@@ -1578,7 +1526,7 @@ _videoGenState.value = VideoGenUiState.Generating(
             res.onSuccess { saved ->
                 _audioStudioState.value = ready.copy(savedFileName = saved.fileName)
             }.onFailure { err ->
-                _audioStudioState.value = AudioStudioUiState.Error(sanitizeUiError(err.localizedMessage) ?: "Audio export failed")
+                _audioStudioState.value = AudioStudioUiState.Error(err.localizedMessage ?: "Audio export failed")
             }
         }
     }
@@ -1618,4 +1566,4 @@ _videoGenState.value = VideoGenUiState.Generating(
             }
         }
     }
-                    }             
+}
