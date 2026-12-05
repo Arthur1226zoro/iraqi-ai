@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MovieCreation
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,6 +61,9 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,6 +100,9 @@ fun IraqiAiWorkspace(
     val destination by viewModel.destination.collectAsStateWithLifecycle()
     val conversationsState by viewModel.conversationsState.collectAsStateWithLifecycle()
     val activeConvId by viewModel.activeConversationId.collectAsStateWithLifecycle()
+    val selectedDomain by viewModel.selectedDomain.collectAsStateWithLifecycle()
+    val selectedMood by viewModel.selectedMood.collectAsStateWithLifecycle()
+    var showChatSettings by remember { mutableStateOf(false) }
 
     val isArabic = prefs.isArabic
     val conversations = (conversationsState as? StreamState.Success)?.data.orEmpty()
@@ -250,6 +257,12 @@ fun IraqiAiWorkspace(
                                         contentDescription = "Toggle Theme"
                                     )
                                 }
+                                IconButton(
+                                    onClick = { showChatSettings = true },
+                                    modifier = Modifier.testTag("open_chat_settings")
+                                ) {
+                                    Icon(Icons.Rounded.Settings, contentDescription = if (isArabic) "إعدادات المحادثة" else "Chat settings")
+                                }
                             }
                         )
                     }
@@ -318,6 +331,25 @@ fun IraqiAiWorkspace(
                 )
             }
         }
+    }
+
+    if (showChatSettings) {
+        ChatSettingsDialog(
+            isArabic = isArabic,
+            autoSpeak = prefs.autoSpeak,
+            webSearch = prefs.webSearchEnabled,
+            selectedDomain = selectedDomain,
+            selectedMood = selectedMood,
+            voiceProfile = prefs.voiceProfile,
+            onAutoSpeakChange = viewModel::setAutoSpeak,
+            onWebSearchChange = { enabled ->
+                if (enabled != prefs.webSearchEnabled) viewModel.toggleWebSearch()
+            },
+            onDomainChange = viewModel::setDomain,
+            onMoodChange = viewModel::setMood,
+            onVoiceProfileChange = viewModel::setVoiceProfile,
+            onDismiss = { showChatSettings = false }
+        )
     }
 }
 
