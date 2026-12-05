@@ -243,6 +243,59 @@ class SecurityShieldManager(
         }
     }
 
+    /**
+     * Validates a content URI before attachment processing. Checks provider size,
+     * MIME allow-list and common file signatures without loading the full file.
+     */
+    fun isSafeAttachmentUri(
+        context: Context,
+        uri: Uri,
+        maxSizeBytes: Long = 50L * 1024L * 1024L
+    ): Boolean {
+        return try {
+            val resolver = context.contentResolver
+            val mime = resolver.getType(uri)?.lowercase().orEmpty()
+            val descriptor = resolver.openAssetFileDescriptor(uri, "r") ?: return false
+            val length = descriptor.use { it.length }
+            if (length > maxSizeBytes || length == 0L) return false
+
+            val allowedMime = mime.startsWith("image/") ||
+                mime == "application/pdf" ||
+                mime == "application/zip" ||
+                mime.contains("officedocument") ||
+                mime.startsWith("text/") ||
+                mime == "application/json"
+            if (!allowedMime) return false
+
+            val header = resolver.openInputStream(uri)?.use { input ->
+                ByteArray(12).also { buffer ->
+                    val count = input.read(buffer)
+                    if (count < 4) return false
+                }
+            } ?: return false
+
+            when {
+                mime == "application/pdf" ->
+                    String(header, 0, 5, Charsets.US_ASCII) == "%PDF-"
+                mime == "application/zip" || mime.contains("officedocument") ->
+                    header[0] == 0x50.toByte() && header[1] == 0x4B.toByte()
+                mime == "image/png" ->
+                    header[0] == 0x89.toByte() && header[1] == 0x50.toByte() &&
+                        header[2] == 0x4E.toByte() && header[3] == 0x47.toByte()
+                mime == "image/jpeg" ->
+                    header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte() &&
+                        header[2] == 0xFF.toByte()
+                mime == "image/webp" ->
+                    String(header, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+                        String(header, 8, 4, Charsets.US_ASCII) == "WEBP"
+                mime.startsWith("image/") -> false
+                else -> true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     /** Removes control characters and bounds untrusted text before it reaches prompts/UI. */
     fun sanitizeExternalText(value: String, maxChars: Int = 12_000): String {
         return value.filter { it == '\n' || it == '\r' || it == '\t' || it.code >= 0x20 }
