@@ -1380,12 +1380,16 @@ class IraqiAiViewModel(
                         )
                         return@launch
                     } else {
-                        val errMsg = extRes.exceptionOrNull()?.localizedMessage ?: "External Video API error"
+                        val errMsg = extRes.exceptionOrNull()?.message ?: "External Video API error"
+                        val mappedError = friendlyApiError(errMsg, isAr)
+                        val isApiKeyError = mappedError != errMsg
                         _videoGenState.value = VideoGenUiState.Error(
-                            if (isAr) {
-                                "تعذر التوليد عبر واجهة الفيديو المربوطة: $errMsg. راجع رابط ومفتاح الموديل في الإعدادات."
+                            if (isApiKeyError) {
+                                mappedError
+                            } else if (isAr) {
+                                "تعذر التوليد عبر واجهة الفيديو المربوطة. راجع رابط ومفتاح الموديل في الإعدادات."
                             } else {
-                                "External Video API failed: $errMsg. Check your model URL and API key in settings."
+                                "External Video API failed. Check your model URL and API key in settings."
                             }
                         )
                         return@launch
