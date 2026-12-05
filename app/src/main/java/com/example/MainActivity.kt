@@ -27,6 +27,16 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOf
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import com.example.ai.AttachmentProcessor
+import com.example.ai.IraqiAiEngine
+import com.example.core.VoiceAssistantManager
+import com.example.data.IraqiAiDataStoreContract
+import com.example.data.IraqiAiRepository
+import com.example.data.LocalGuestRepository
+import com.example.data.LocalSecretStore
+import com.example.integrations.GitHubAndWebhookBridge
 
 internal fun FirebaseAuth?.safeAuthStateFlow(): Flow<FirebaseUser?> {
     val authInstance = this ?: return flowOf(null)
@@ -96,16 +106,35 @@ private fun IraqiAiRoot() {
         val user = currentUser
         val activeUid = user?.uid ?: "guest"
         val isGuestMode = user == null
-
-        key(activeUid) {
-            val vm: IraqiAiViewModel = viewModel(
-                key = activeUid,
-                factory = IraqiAiViewModel.provideFactory(
-                    app = app,
-                    currentUserId = activeUid,
-                    isGuestMode = isGuestMode
+            key(activeUid) {
+                val vm: IraqiAiViewModel = viewModel(
+                    key = activeUid,
+                    factory = object : ViewModelProvider.Factory {
+                        @Suppress("UNCHECKED_CAST")
+                        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                            val aiEngine = IraqiAiEngine()
+                            val localGuestRepo = LocalGuestRepository(app)
+                            val activeRepo: IraqiAiDataStoreContract = if (isGuestMode) {
+                                localGuestRepo
+                            } else {
+                                IraqiAiRepository(app)
+                            }
+                            return IraqiAiViewModel(
+                                app = app,
+                                currentUserId = activeUid,
+                                isGuestMode = isGuestMode,
+                                repository = activeRepo,
+                                localGuestRepo = localGuestRepo,
+                                preferencesStore = LocalPreferencesStore(app),
+                                secretStore = LocalSecretStore(app),
+                                aiEngine = aiEngine,
+                                attachmentProcessor = AttachmentProcessor(app, aiEngine),
+                                voiceManager = VoiceAssistantManager(app),
+                                integrationsBridge = GitHubAndWebhookBridge()
+                            ) as T
+                        }
+                    }
                 )
-            )
 
             IraqiAiWorkspace(
                 viewModel = vm,
