@@ -432,8 +432,16 @@ fun ChatScreen(
         // 3. Error / Voice Live Status Banners
         AnimatedVisibility(visible = chatError != null || voiceError != null || pendingVoicePermissionDenied) {
             Surface(
-                color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.error.copy(alpha = 0.18f),
+                        RoundedCornerShape(14.dp)
+                    )
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -509,7 +517,7 @@ fun ChatScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
         ) {
             Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                 OutlinedTextField(
@@ -528,8 +536,9 @@ fun ChatScreen(
                     maxLines = 5,
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+                        disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1095,7 +1104,9 @@ private fun CitationsSection(
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             citations.forEachIndexed { idx, citation ->
-                val hasVerifiedUrl = citation.uri.startsWith("http://") || citation.uri.startsWith("https://")
+                val hasVerifiedUrl = citation.uri.startsWith("https://", ignoreCase = true) &&
+                    android.net.Uri.parse(citation.uri).host?.isNotBlank() == true &&
+                    android.net.Uri.parse(citation.uri).userInfo == null
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
