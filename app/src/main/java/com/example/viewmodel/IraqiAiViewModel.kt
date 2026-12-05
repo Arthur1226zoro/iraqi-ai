@@ -132,7 +132,14 @@ class IraqiAiViewModel(
         val appCheckError = normalized.contains("app check") ||
             normalized.contains("app_check") || normalized.contains("attestation")
 
+        val externalVideoKeyError = normalized.contains("video_api_key_missing_or_placeholder") ||
+            normalized.contains("video_api_key_rejected")
         return when {
+            externalVideoKeyError -> if (isArabic) {
+                "مفتاح API الخاص بمحرك الفيديو الخارجي مفقود أو مرفوض. أدخل مفتاحاً صحيحاً من إعدادات الفيديو، وتأكد من صلاحياته لدى مزوّد الخدمة."
+            } else {
+                "The external video API key is missing or was rejected. Enter a valid key in Video Settings and verify its permissions with the provider."
+            }
             firebaseConfigError -> if (isArabic) {
                 "تعذّر الاتصال بخدمة الذكاء الاصطناعي بسبب إعداد Firebase مفقود أو غير صالح. تحقّق من ملف google-services.json وربط التطبيق بمشروع Firebase الصحيح وتفعيل Firebase AI Logic، ثم أعد البناء."
             } else {
