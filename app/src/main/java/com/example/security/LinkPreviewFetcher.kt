@@ -18,7 +18,7 @@ data class LinkPreview(
 
 /** Reads a bounded amount of public HTTPS HTML metadata only. */
 object LinkPreviewFetcher {
-    private val urlRegex = Regex("""https://[^\\s<>"']+""", RegexOption.IGNORE_CASE)
+    private val urlRegex = Regex("""https://[^\s<>"']+""", RegexOption.IGNORE_CASE)
     private const val MAX_LINKS = 3
     private const val MAX_HTML_BYTES = 512 * 1024
 
