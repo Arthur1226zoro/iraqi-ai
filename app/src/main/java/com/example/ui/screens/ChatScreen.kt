@@ -458,8 +458,10 @@ fun ChatScreen(
                                     contentDescription = "Send Message",
                                     tint = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                  }
+                                )
                 }
+            }
+        }
             }
         }
 
@@ -564,6 +566,7 @@ private fun ChatEmptyState(
                 }
             }
         }
+}
     }
 }
 @Composable
@@ -708,10 +711,14 @@ private fun ChatMessageBubble(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.PictureAsPdf,
-                                contentDescription = "Convert response to PDF",
+                            )
                                 tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(17.dp)
                                         }
+                }
+            }
+        }
+    }
         }
     }
 }
@@ -981,6 +988,7 @@ private fun AttachmentStatusCard(
                             text = item.errorMessage ?: "Error",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
+}
                             maxLines = 1
                         )
                 }
@@ -1075,3 +1083,5 @@ private fun LiveVoicePanel(
             }
         }
     }
+
+}
