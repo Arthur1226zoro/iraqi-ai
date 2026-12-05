@@ -2,7 +2,7 @@ name: Build Iraqi AI Android APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "fix/**" ]
   workflow_dispatch:
 
 jobs:
