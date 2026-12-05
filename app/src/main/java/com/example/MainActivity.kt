@@ -31,7 +31,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.example.ai.AttachmentProcessor
 import com.example.ai.IraqiAiEngine
-import com.example.core.VoiceAssistantManager
+import com.example.voice.VoiceAssistantManager
 import com.example.data.IraqiAiDataStoreContract
 import com.example.data.IraqiAiRepository
 import com.example.data.LocalGuestRepository
