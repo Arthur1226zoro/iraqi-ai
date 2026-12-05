@@ -119,7 +119,7 @@ object AudioStudioEngine {
                     baseSamples = applyPitchAndSpeed(baseSamples, pitch, speed)
                 }
             } else {
-                engineNote = if (isArabic) "توليد مؤثر صوتي حيواني DSP" else "Bio-Acoustic Animal Sound Synthesis"
+                engineNote = if (isArabic) "محاكاة مؤثر حيواني بتقنية DSP (ليست تسجيلاً واقعياً)" else "DSP animal-effect simulation (not a realistic recording)"
             }
 
             // Apply Animal Bio-Acoustic synthesis if chosen (or active in Animal category)

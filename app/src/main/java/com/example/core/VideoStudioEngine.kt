@@ -31,6 +31,20 @@ import kotlin.math.cos
 
 object VideoStudioEngine {
 
+    /** Reject empty and obvious sample credentials before any outbound request. */
+    fun isUsableApiKey(apiKey: String): Boolean {
+        val value = apiKey.trim()
+        val normalized = value.lowercase()
+        return value.isNotEmpty() &&
+            !normalized.contains("placeholder") &&
+            !normalized.contains("your_api") &&
+            !normalized.contains("your-api") &&
+            !normalized.contains("changeme") &&
+            !normalized.contains("replace_me") &&
+            normalized != "test" && normalized != "demo" &&
+            !value.startsWith("<") && !value.endsWith("...")
+    }
+
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(25, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
@@ -49,6 +63,9 @@ object VideoStudioEngine {
     ): Result<File> = withContext(Dispatchers.IO) {
         try {
             val trimmedUrl = endpointUrl.trim()
+            if (!isUsableApiKey(apiKey)) {
+                return@withContext Result.failure(IllegalArgumentException("VIDEO_API_KEY_MISSING_OR_PLACEHOLDER"))
+            }
             if (!trimmedUrl.startsWith("https://")) {
                 return@withContext Result.failure(
                     IllegalArgumentException("Video API URL must start with https://")
@@ -73,9 +90,12 @@ object VideoStudioEngine {
 
             httpClient.newCall(reqBuilder.build()).execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    return@withContext Result.failure(
-                        IllegalStateException("Video API HTTP ${resp.code}: ${resp.message}")
-                    )
+                    val error = if (resp.code == 401 || resp.code == 403) {
+                        "VIDEO_API_KEY_REJECTED"
+                    } else {
+                        "Video API HTTP ${resp.code}: ${resp.message}"
+                    }
+                    return@withContext Result.failure(IllegalStateException(error))
                 }
                 val contentType = resp.header("Content-Type").orEmpty().lowercase()
                 val rawBytes = resp.body?.bytes()

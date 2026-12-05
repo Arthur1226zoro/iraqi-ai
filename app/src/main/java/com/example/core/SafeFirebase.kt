@@ -2,30 +2,34 @@ package com.example.core
 
 import android.content.Context
 import com.google.firebase.FirebaseApp
-import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
+
+/**
+ * Initializes Firebase only from the real google-services.json configuration.
+ *
+ * Never fabricate Firebase project identifiers or ship a placeholder API key:
+ * doing so creates an app that builds but cannot authenticate with Firebase.
+ */
 object SafeFirebase {
     @Volatile
     private var initialized = false
 
+    @Synchronized
     fun ensureInitialized(context: Context): Boolean {
-        if (initialized) return true
+        val appContext = context.applicationContext
+
         return try {
-            val appContext = context.applicationContext
-            if (FirebaseApp.getApps(appContext).isEmpty()) {
-                val defaultApp = FirebaseApp.initializeApp(appContext)
-                if (defaultApp == null) {
-                    val fallbackOptions = FirebaseOptions.Builder()
-                        .setProjectId("iraqi-ai-local")
-                        .setApplicationId("1:506154174676:android:0000000000000000")
-                        .setApiKey("AIzaSyDummyFallbackKeyForInitOnly000000")
-                        .build()
-                    FirebaseApp.initializeApp(appContext, fallbackOptions)
-                }
+            val existingApps = FirebaseApp.getApps(appContext)
+            if (existingApps.isNotEmpty()) {
+                initialized = true
+                return true
             }
-            initialized = FirebaseApp.getApps(appContext).isNotEmpty()
+
+            val configuredApp = FirebaseApp.initializeApp(appContext)
+            initialized = configuredApp != null
             initialized
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
+            initialized = false
             false
         }
     }
@@ -34,8 +38,7 @@ object SafeFirebase {
         return try {
             if (!ensureInitialized(context)) return null
             FirebaseAuth.getInstance()
-
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             null
         }
     }

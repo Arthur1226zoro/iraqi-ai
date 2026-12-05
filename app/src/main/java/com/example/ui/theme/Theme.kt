@@ -8,16 +8,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val DarkColorScheme = darkColorScheme(
-    primary = IraqiEmeraldBright,
-    onPrimary = Color(0xFF041F12),
-    primaryContainer = Color(0xFF064E3B),
-    onPrimaryContainer = Color(0xFFD1FAE5),
-    secondary = IraqiRed,
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFF4C0D16),
-    onSecondaryContainer = Color(0xFFFFDADF),
+    primary = Color(0xFF60A5FA),
+    onPrimary = Color(0xFF08213F),
+    primaryContainer = Color(0xFF1D3557),
+    onPrimaryContainer = Color(0xFFDCEBFF),
+    secondary = Color(0xFF93C5FD),
+    onSecondary = Color(0xFF10243D),
+    secondaryContainer = Color(0xFF243B59),
+    onSecondaryContainer = Color(0xFFDCEBFF),
     tertiary = IraqiGold,
-    onTertiary = Color(0xFF1F1200),
+    onTertiary = Color(0xFF241600),
     background = DarkBackground,
     onBackground = DarkOnBackground,
     surface = DarkSurface,
@@ -26,20 +26,20 @@ private val DarkColorScheme = darkColorScheme(
     onSurfaceVariant = DarkOnSurfaceVariant,
     surfaceContainer = DarkSurfaceContainer,
     outline = DarkOutline,
-    error = Color(0xFFF87171),
-    onError = Color(0xFF3B0808)
+    error = Color(0xFFFCA5A5),
+    onError = Color(0xFF450A0A)
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = IraqiGreen,
+    primary = Color(0xFF1D4ED8),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD1FAE5),
-    onPrimaryContainer = Color(0xFF022C22),
-    secondary = IraqiRed,
+    primaryContainer = Color(0xFFE8F0FE),
+    onPrimaryContainer = Color(0xFF173B78),
+    secondary = Color(0xFF315A9B),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFE4E6),
-    onSecondaryContainer = Color(0xFF4C0519),
-    tertiary = Color(0xFFB45309),
+    secondaryContainer = Color(0xFFEAF0FA),
+    onSecondaryContainer = Color(0xFF1B355D),
+    tertiary = Color(0xFF9A5B13),
     onTertiary = Color.White,
     background = LightBackground,
     onBackground = LightOnBackground,
@@ -49,7 +49,7 @@ private val LightColorScheme = lightColorScheme(
     onSurfaceVariant = LightOnSurfaceVariant,
     surfaceContainer = LightSurfaceContainer,
     outline = LightOutline,
-    error = Color(0xFFDC2626),
+    error = Color(0xFFB42318),
     onError = Color.White
 )
 
@@ -59,6 +59,7 @@ fun IraqiAiTheme(
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+
     MaterialTheme(
         colorScheme = colorScheme,
         typography = Typography,
