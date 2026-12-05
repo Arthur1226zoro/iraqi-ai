@@ -469,8 +469,17 @@ class IraqiAiViewModel(
 
     fun attachFiles(uris: List<Uri>, areImages: Boolean) {
         if (uris.isEmpty()) return
+        val safeUris = uris.filter { securityShield.isSafeAttachmentUri(app, it) }
+        if (safeUris.size != uris.size) {
+            _chatError.value = if (preferences.value.isArabic) {
+                "تم رفض بعض المرفقات بسبب نوع ملف غير مدعوم أو حجم غير آمن."
+            } else {
+                "Some attachments were rejected because their file type or size was not accepted."
+            }
+        }
+        if (safeUris.isEmpty()) return
         val existingImagesCount = _attachments.value.count { it.type.name == "IMAGE" }
-        val queued = uris.map { attachmentProcessor.createQueuedItem(it, forceImage = areImages) }
+        val queued = safeUris.map { attachmentProcessor.createQueuedItem(it, forceImage = areImages) }
         _attachments.value = _attachments.value + queued
 
         viewModelScope.launch {
