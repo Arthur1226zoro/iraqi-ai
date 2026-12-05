@@ -30,11 +30,38 @@ jobs:
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
 
-          # Store the Firebase Android configuration as a GitHub Actions secret.
-          # The JSON file is generated only in the runner and is never committed.
-          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          # Firebase AI Logic reads the Firebase Android API key from google-services.json.
+          # Do not inject a separate Gemini key into BuildConfig or source code.
+          if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "::error::Missing GitHub Actions secret GOOGLE_SERVICES_JSON_BASE64."
+            exit 1
           fi
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+
+          # Validate the Firebase project, Android application ID, and configured API key
+          # without printing the key to CI logs.
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          config = json.loads(Path("app/google-services.json").read_text(encoding="utf-8"))
+          project_id = config.get("project_info", {}).get("project_id", "").strip()
+          expected_package = "com.aistudio.iraqiai.kxmpzq"
+          matching = [
+              item for item in config.get("client", [])
+              if item.get("client_info", {}).get("android_client_info", {}).get("package_name") == expected_package
+          ]
+          if not project_id or not matching:
+              raise SystemExit("Invalid Firebase config: project_id or matching Android package is missing.")
+          api_keys = matching[0].get("api_key", [])
+          api_key = api_keys[0].get("current_key", "").strip() if api_keys else ""
+          lowered = api_key.lower()
+          if not api_key.startswith("AIza") or any(
+              marker in lowered for marker in ("placeholder", "your_api", "changeme", "replace_me", "example")
+          ):
+              raise SystemExit("Invalid Firebase config: API key is missing or looks like a placeholder.")
+          print("Firebase configuration validated (key value not logged).")
+          PY
 
           mkdir -p app/src/main/res/values
           if [ ! -f "app/src/main/res/values/firebase_fallback.xml" ]; then
