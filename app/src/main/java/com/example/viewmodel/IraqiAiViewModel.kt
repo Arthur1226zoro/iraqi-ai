@@ -1154,18 +1154,25 @@ fun exportConvertedImages(asZip: Boolean) {
                         fileName = "IraqiAI_Images_${format.extension}_${System.currentTimeMillis()}.zip",
                         mimeType = "application/zip"
                     )
-                    _converterUiState.value = res.fold(
+                                        _converterUiState.value = res.fold(
                         onSuccess = { saved ->
                             ConverterUiState.Success(
-                                message = if (isAr) "تم حفظ حزمة الصور: ${saved.fileName}" else "Saved image ZIP: ${saved.fileName}",
+                                message = if (isAr) "تم حفظ حزمة الصور ZIP: ${saved.fileName}" else "Saved image ZIP: ${saved.fileName}",
                                 fileName = saved.fileName
                             )
                         },
-                        onFailure = { err -> ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "ZIP save failed") }
+                        onFailure = { err ->
+                            ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "ZIP save failed")
+                        }
                     )
                 },
-                onFailure = { err -> _converterUiState.value = ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "ZIP failed") }
+                onFailure = { err ->
+                    _converterUiState.value = ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "ZIP build failed")
+                }
             )
+        }
+    }
+
         }
 fun setTargetStructuredFormat(format: StructuredFormat) {
     _targetStructuredFormat.value = format
