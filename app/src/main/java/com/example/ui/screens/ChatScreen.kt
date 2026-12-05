@@ -891,7 +891,7 @@ private fun ChatMessageBubble(
                 bottomEnd = if (isUser) 4.dp else 18.dp
             ),
             color = if (isUser) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                MaterialTheme.colorScheme.primaryContainer
             } else {
                 MaterialTheme.colorScheme.surface
             },
@@ -900,8 +900,8 @@ private fun ChatMessageBubble(
                 .widthIn(max = 680.dp)
                 .border(
                     1.dp,
-                    if (isUser) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                    if (isUser) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
                     RoundedCornerShape(18.dp)
                 )
         ) {
