@@ -522,7 +522,7 @@ fun ChatScreen(
             },
             text = {
                 Text(
-                    text = activeConversation.memorySummary.ifBlank {
+                    text = viewModel.decodeConversationMemory(activeConversation.memorySummary).ifBlank {
                         if (isArabic) "لم يتم تلخيص رسائل قديمة بعد." else "No older turns summarized yet."
                     },
                     style = MaterialTheme.typography.bodyMedium
