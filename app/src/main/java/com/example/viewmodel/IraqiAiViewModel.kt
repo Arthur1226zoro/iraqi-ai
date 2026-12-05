@@ -569,40 +569,37 @@ class IraqiAiViewModel(
                     }
                 }
 
-                repository.updateConversation(
-                    userId = currentUserId,
-                    conversationId = convId,
-                    memorySummary = updatedMemory,
-                    messageCount = newTotal,
-                    summarizedCount = updatedSummarizedCount
-                )
-                            } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Chat generation timed out", e)
-            _chatError.value = sanitizeUiError(
-                if (preferences.value.isArabic) {
-                    "انتهت مهلة الاتصال بالذكاء الاصطناعي. حاول مجدداً."
-                } else {
-                    "AI generation timed out. Please try again."
+                                try {
+                    repository.updateConversation(
+                        userId = currentUserId,
+                        conversationId = convId,
+                        memorySummary = updatedMemory,
+                        messageCount = newTotal,
+                        summarizedCount = updatedSummarizedCount
+                    )
+                } catch (e: TimeoutCancellationException) {
+                    Log.e(TAG, "Chat generation timed out", e)
+                    _chatError.value = sanitizeUiError(
+                        if (preferences.value.isArabic) {
+                            "انتهت مهلة الاتصال بالذكاء الاصطناعي. حاول مجدداً."
+                        } else {
+                            "AI generation timed out. Please try again."
+                        }
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Chat generation failed", e)
+                    _chatError.value = sanitizeUiError(
+                        e.localizedMessage ?: "Failed to generate response."
+                    )
+                } finally {
+                    _streamingReply.value = null
+                    _streamingCitations.value = emptyList()
+                    _isGeneratingChat.value = false
                 }
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Chat generation failed", e)
-            _chatError.value = sanitizeUiError(
-                e.localizedMessage ?: "Failed to generate response."
-            )
-        } finally {
-            _streamingReply.value = null
-            _streamingCitations.value = emptyList()
-            _isGeneratingChat.value = false
+            }
         }
-        }
-        }
-
-        }
-    }
-
     // --- Image Studio ---
     fun setImageQuality(preset: ImageQualityPreset) {
         _selectedImageQuality.value = preset
