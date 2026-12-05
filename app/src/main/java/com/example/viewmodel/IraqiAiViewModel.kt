@@ -993,7 +993,7 @@ fun saveCurrentGeneratedImage() {
         }
     }
 
-    fun setPdfRenderDpi(dpi: PdfRenderDpi) {
+        fun setPdfRenderDpi(dpi: PdfRenderDpi) {
         _pdfRenderDpi.value = dpi
     }
 
@@ -1004,83 +1004,31 @@ fun saveCurrentGeneratedImage() {
     fun loadPdfForImages(pdfUri: Uri) {
         viewModelScope.launch {
             val isAr = preferences.value.isArabic
-                        )
-            _converterUiState.value = saveRes.fold(
-                onSuccess = { saved ->
-                    ConverterUiState.Success(
-                        message = if (isAr) "تم حفظ الصورة في الصور: ${saved.fileName}" else "Saved styled image: ${saved.fileName}",
-                        fileName = saved.fileName
+            _converterUiState.value = ConverterUiState.Busy(
+                if (isAr) "جارٍ تحميل صفحات PDF..." else "Rendering PDF pages..."
+            )
+            val res = DocumentConverterEngine.renderPdfPages(
+                context = app,
+                pdfUri = pdfUri,
+                scale = _pdfRenderDpi.value.scale
+            )
+            res.fold(
+                onSuccess = { pages ->
+                    _pdfPages.value = pages
+                    _converterUiState.value = ConverterUiState.Success(
+                        if (isAr) "تم تجهيز ${pages.size} صفحة من PDF." else "Rendered ${pages.size} PDF pages."
                     )
                 },
-                onFailure = { err -> ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "Save failed") }
-            )
-        },
-        onFailure = { err ->
-            _converterUiState.value = ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "Render failed")
-        }
-    )
-}
-
-fun setPdfRenderDpi(dpi: PdfRenderDpi) {
-    _pdfRenderDpi.value = dpi
-}
-
-fun setPdfTargetFormat(format: TargetImageFormat) {
-    _pdfTargetFormat.value = format
-}
-
-fun loadPdfForImages(pdfUri: Uri) {
-    viewModelScope.launch {
-        val isAr = preferences.value.isArabic
-        _converterUiState.value = ConverterUiState.Busy(if (isAr) "جاري تحويل صفحات PDF..." else "Rendering PDF pages...")
-        val res = DocumentConverterEngine.renderPdfPages(
-            context = app,
-            pdfUri = pdfUri,
-            scale = _pdfRenderDpi.value.scale
-        )
-        res.fold(
-            onSuccess = { pages ->
-                _pdfPages.value = pages
-                _converterUiState.value = ConverterUiState.Success(
-                    if (isAr) "تم تجهيز ${pages.size} صفحة من PDF." else "Rendered ${pages.size} PDF pages."
-                )
-            },
-            onFailure = { err ->
-                _converterUiState.value = ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "Failed to read PDF")
-            }
-        )
-    }
-}
-
-fun saveSinglePdfPage(pageIndex: Int) {
-    val page = _pdfPages.value.firstOrNull { it.pageIndex == pageIndex } ?: return
-    viewModelScope.launch {
-        val isAr = preferences.value.isArabic
-        val format = _pdfTargetFormat.value
-        val res = MediaSaveHelper.saveBitmapWithFormat(
-            context = app,
-            bitmap = page.bitmap,
-            format = format,
-            quality = _pdfRenderDpi.value.compressionQuality,
-            fileNamePrefix = "IraqiAI_PDF_P${pageIndex + 1}"
-        )
-        res.fold(
-            onSuccess = { saved ->
-                _pdfPages.value = _pdfPages.value.map {
-                    if (it.pageIndex == pageIndex) it.copy(savedFileName = saved.fileName) else it
+                onFailure = { err ->
+                    _converterUiState.value = ConverterUiState.Error(
+                        sanitizeUiError(err.localizedMessage) ?: "Failed to read PDF."
+                    )
                 }
-                _converterUiState.value = ConverterUiState.Success(
-                    if (isAr) "تم حفظ الصفحة ${pageIndex + 1}: ${saved.fileName}" else "Saved page ${pageIndex + 1}: ${saved.fileName}"
-                )
-            },
-            onFailure = { err ->
-                _converterUiState.value = ConverterUiState.Error(sanitizeUiError(err.localizedMessage) ?: "Save failed")
-            }
-        )
+            )
+        }
     }
-}
 
-                    fun saveSinglePdfPage(pageIndex: Int) {
+    fun saveSinglePdfPage(pageIndex: Int) {
         val page = _pdfPages.value.firstOrNull { it.pageIndex == pageIndex } ?: return
         viewModelScope.launch {
             val isAr = preferences.value.isArabic
@@ -1098,12 +1046,13 @@ fun saveSinglePdfPage(pageIndex: Int) {
                         if (it.pageIndex == pageIndex) it.copy(savedFileName = saved.fileName) else it
                     }
                     _converterUiState.value = ConverterUiState.Success(
-                        if (isAr) "تم حفظ الصفحة ${pageIndex + 1}: ${saved.fileName}" else "Saved page ${pageIndex + 1}: ${saved.fileName}",
-                        saved.fileName
+                        if (isAr) "تم حفظ الصفحة ${pageIndex + 1}: ${saved.fileName}" else "Saved page ${pageIndex + 1}: ${saved.fileName}"
                     )
                 },
                 onFailure = { err ->
-                    _converterUiState.value = ConverterUiState.Error(err.localizedMessage ?: "Save failed")
+                    _converterUiState.value = ConverterUiState.Error(
+                        sanitizeUiError(err.localizedMessage) ?: "Save failed"
+                    )
                 }
             )
         }
