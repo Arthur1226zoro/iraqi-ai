@@ -711,15 +711,10 @@ private fun ChatMessageBubble(
                                 contentDescription = "Convert response to PDF",
                                 tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(17.dp)
-                            )
-                        }
-                    }
-                }
-            }
+                                        }
         }
     }
 }
-
 @Composable
 private fun StreamingAssistantBubble(
     text: String,
