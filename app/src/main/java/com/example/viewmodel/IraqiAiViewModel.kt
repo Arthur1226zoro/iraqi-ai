@@ -396,6 +396,10 @@ class IraqiAiViewModel(
         _destination.value = AppDestination.CHAT
     }
 
+    fun decodeConversationMemory(storedValue: String): String {
+        return securityShield.decryptString(storedValue) ?: storedValue
+    }
+
     fun selectConversation(conv: Conversation) {
         _activeConversationId.value = conv.id
         _selectedDomain.value = ExpertDomain.fromRaw(conv.domain)
@@ -572,7 +576,10 @@ class IraqiAiViewModel(
                 )
 
                 // 3. Stream AI response with split-timeout failover + long-term memory + Live Google Search
-                val memorySummary = activeConv?.memorySummary.orEmpty()
+                // Conversation memory summaries are encrypted before persistence.
+                // Decrypt legacy/plain summaries transparently during migration.
+                val storedMemory = activeConv?.memorySummary.orEmpty()
+                val memorySummary = securityShield.decryptString(storedMemory) ?: storedMemory
                 val linkContext = LinkPreviewFetcher.buildPromptContext(effectivePrompt, securityShield)
                 val enrichedPrompt = if (linkContext.isBlank()) effectivePrompt else {
                     effectivePrompt + "\n\n" + linkContext +
@@ -642,7 +649,7 @@ class IraqiAiViewModel(
                 repository.updateConversation(
                     userId = currentUserId,
                     conversationId = convId,
-                    memorySummary = updatedMemory,
+                    memorySummary = securityShield.encryptString(updatedMemory) ?: updatedMemory,
                     messageCount = newTotal,
                     summarizedCount = updatedSummarizedCount
                 )
