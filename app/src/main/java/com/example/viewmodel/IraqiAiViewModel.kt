@@ -141,11 +141,13 @@ class IraqiAiViewModel(
                 "Invalid or missing API key. Please check your API key in settings and try again."
             }
         } else {
-            message?.takeIf { it.isNotBlank() } ?: if (isArabic) {
-                "حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى."
-            } else {
-                "An unexpected error occurred. Please try again."
-            }
+            securityShield.redactSensitiveText(
+                message?.takeIf { it.isNotBlank() } ?: if (isArabic) {
+                    "حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى."
+                } else {
+                    "An unexpected error occurred. Please try again."
+                }
+            ).take(300)
         }
     }
 
@@ -172,7 +174,7 @@ class IraqiAiViewModel(
                     .firstOrNull()
                 if (firestoreError == null && error is CancellationException) throw error
                 val rootError = firestoreError ?: error
-                Log.w(TAG, "Error observing conversations", rootError)
+                Log.w(TAG, "Error observing conversations: ${rootError::class.java.simpleName}")
                 emit(StreamState.Error(rootError.localizedMessage ?: "Failed to load conversations"))
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), StreamState.Loading)
@@ -190,7 +192,7 @@ class IraqiAiViewModel(
                             .firstOrNull()
                         if (firestoreError == null && error is CancellationException) throw error
                         val rootError = firestoreError ?: error
-                        Log.w(TAG, "Error observing messages", rootError)
+                        Log.w(TAG, "Error observing messages: ${rootError::class.java.simpleName}")
                         emit(StreamState.Error(rootError.localizedMessage ?: "Failed to load messages"))
                     }
             }
@@ -645,7 +647,7 @@ class IraqiAiViewModel(
                     summarizedCount = updatedSummarizedCount
                 )
             } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Chat generation timed out", e)
+                Log.e(TAG, "Chat generation timed out")
                 _chatError.value = if (preferences.value.isArabic) {
                     "انتهت مهلة الاتصال بالذكاء الاصطناعي. حاول مجدداً."
                 } else {
@@ -654,7 +656,7 @@ class IraqiAiViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Chat generation failed", e)
+                Log.e(TAG, "Chat generation failed: ${e::class.java.simpleName}")
                 _chatError.value = friendlyApiError(e.message, preferences.value.isArabic)
             } finally {
                 _streamingReply.value = null
@@ -736,7 +738,7 @@ class IraqiAiViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Image generation failed", e)
+                Log.e(TAG, "Image generation failed: ${e::class.java.simpleName}")
                 _imageGenState.value = ImageGenUiState.Error(
                     friendlyApiError(e.message, preferences.value.isArabic)
                 )
@@ -1510,7 +1512,7 @@ class IraqiAiViewModel(
                     }
                 )
             } catch (e: Exception) {
-                Log.e(TAG, "Video generation failed", e)
+                Log.e(TAG, "Video generation failed: ${e::class.java.simpleName}")
                 _videoGenState.value = VideoGenUiState.Error(
                     friendlyApiError(e.message, isAr)
                 )
