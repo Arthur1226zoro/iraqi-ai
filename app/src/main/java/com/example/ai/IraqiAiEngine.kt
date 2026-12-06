@@ -16,6 +16,7 @@ import com.example.model.VideoCameraMotion
 import com.example.model.VideoVisualStyle
 import com.example.model.WebCitation
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.AspectRatio
@@ -72,7 +73,27 @@ data class ChatStreamResult(
 
 class IraqiAiEngine {
 
+    /** Firebase AI Logic uses the Firebase project's configured API key internally; callers must not pass a separate Gemini key. */
+    private fun requireFirebaseAiConfiguration() {
+        val options = try {
+            FirebaseApp.getInstance().options
+        } catch (e: Exception) {
+            throw IllegalStateException("Firebase is not initialized. Verify the app Firebase configuration.", e)
+        }
+        val configuredKey = options.apiKey.trim()
+        val lowered = configuredKey.lowercase()
+        val looksLikePlaceholder = configuredKey.isBlank() ||
+            lowered.contains("placeholder") || lowered.contains("your_api") ||
+            lowered.contains("your-api") || lowered.contains("changeme") ||
+            lowered.contains("replace_me") || lowered == "test" || lowered == "demo" ||
+            configuredKey.startsWith("<") || configuredKey.endsWith("...")
+        if (looksLikePlaceholder || options.projectId.isNullOrBlank()) {
+            throw IllegalStateException("Firebase AI configuration is missing or invalid. Verify google-services.json and Firebase project settings.")
+        }
+    }
+
     private val fastUtilityModel by lazy {
+        requireFirebaseAiConfiguration()
         Firebase.ai.generativeModel(
             modelName = "gemini-3.5-flash-lite",
             generationConfig = generationConfig {
@@ -98,7 +119,12 @@ class IraqiAiEngine {
                 appendLine("- Current UI language preference: ${if (preferArabic) "Arabic (RTL)" else "English (LTR)"}.")
                 appendLine("- Speak naturally, confidently, and expressively without robotic disclaimers or artificial stiffness.")
                 appendLine("- Use clean Markdown formatting: headings, bullet lists, tables (| col | col |), LaTeX math ($$ ... $$ or $ ... $), and fenced code blocks with language tags (e.g., ```kotlin).")
-                appendLine("- When generating software projects, provide clear folder trees, complete runnable modules, and clearly mark where API keys or configuration belongs.")
+                appendLine("- UNIVERSAL PROGRAMMING EXPERTISE: Help with any programming language, framework, scripting language, query language, markup, configuration format, build system, or domain-specific language, including unfamiliar or newly created languages when the user supplies examples or documentation. Never claim literal exhaustive knowledge; reason from syntax, context, and supplied references.")
+                appendLine("- Support code explanation, debugging, root-cause analysis, refactoring, optimization, secure coding, testing, architecture, migrations, and translation between languages. Preserve the user's requirements and existing project behavior.")
+                appendLine("- For code answers, infer the language from the request or code, use the correct fenced-code language tag when known, produce syntactically coherent code, state assumptions and dependencies, and include runnable examples when enough information is available.")
+                appendLine("- Respond in the language of the user's question (Arabic or English), while keeping identifiers, APIs, commands, and code in their native form.")
+                appendLine("- For GitHub code-push workflows, preserve the original file extension and language, validate the target path, and never invent credentials or claim a push succeeded unless the GitHub operation confirms it.")
+                appendLine("- When generating software projects, provide clear folder trees, complete runnable modules, and clearly mark where configuration belongs. Never embed API keys or private credentials in source code.")
                 appendLine("- Trusted Citations Policy (CRITICAL): Rely on authoritative, direct primary sources (historical books, peer-reviewed studies, official news/institutions). NEVER fabricate, guess, or invent URLs. If no verified direct URL is available from search results, clearly state the book title, author, publication, or website name without putting a fake link.")
                 if (webSearchEnabled) {
                     appendLine("- Live Google Search Grounding is ENABLED: use web search for up-to-date facts, historical references, prices, news, documentation, releases, and real-time events. Verified search citations will automatically be displayed under \"المصادر\" / \"Sources\".")
@@ -182,6 +208,7 @@ class IraqiAiEngine {
         webSearchEnabled: Boolean,
         onChunk: (String, List<WebCitation>) -> Unit
     ): ChatStreamResult {
+        requireFirebaseAiConfiguration()
         val sysInstruction = buildSystemInstruction(
             domain = domain,
             mood = mood,
@@ -292,6 +319,7 @@ class IraqiAiEngine {
     }
 
     suspend fun summarizeTextForIndexing(fileName: String, contentText: String): String {
+        requireFirebaseAiConfiguration()
         return try {
             withTimeout(15_000L) {
                 val prompt = """
@@ -316,6 +344,7 @@ class IraqiAiEngine {
         preferArabic: Boolean
     ): String {
         if (bitmaps.isEmpty()) return ""
+        requireFirebaseAiConfiguration()
         val sysInstruction = content {
             text(
                 "You are a precision OCR & document transcription engine. Extract all readable text faithfully in its original language (Arabic, English, or mixed), preserving headings, paragraphs, lists, and Markdown tables if present. Output ONLY the extracted text without extra commentary."
@@ -340,6 +369,7 @@ class IraqiAiEngine {
     }
 
     suspend fun summarizeImageForOverflow(fileName: String, bitmap: Bitmap): String {
+        requireFirebaseAiConfiguration()
         return try {
             withTimeout(18_000L) {
                 val resp = fastUtilityModel.generateContent(
@@ -363,6 +393,7 @@ class IraqiAiEngine {
         olderMessages: List<ChatMessage>
     ): String {
         if (olderMessages.isEmpty()) return existingMemory
+        requireFirebaseAiConfiguration()
         return try {
             withTimeout(18_000L) {
                 val transcript = olderMessages.joinToString("\n") { msg ->
@@ -392,6 +423,7 @@ class IraqiAiEngine {
         style: VideoVisualStyle,
         motion: VideoCameraMotion
     ): String {
+        requireFirebaseAiConfiguration()
         val sysInstruction = content {
             text(
                 "You are a visionary film director and visual prompt engineer. Expand the user's dream/scene idea into a lush, vivid cinematic visual direction prompt in English for video synthesis. CRITICAL: Preserve 100% of the user's exact characters, objects, setting, mood, and specific desires without removing or altering their core idea. Output ONLY the enhanced prompt paragraph (under 90 words)."
@@ -423,6 +455,7 @@ class IraqiAiEngine {
         motion: VideoCameraMotion,
         frameCount: Int
     ): List<String> {
+        requireFirebaseAiConfiguration()
         val count = frameCount.coerceIn(2, 4)
         val schema = Schema.obj(
             mapOf("frames" to Schema.array(Schema.string("Sequential visual prompt for one storyboard beat")))
@@ -490,6 +523,7 @@ class IraqiAiEngine {
         geminiVoiceName: String,
         isArabicHint: Boolean
     ): Result<Pair<ByteArray, String>> {
+        requireFirebaseAiConfiguration()
         return try {
             val ttsModel = Firebase.ai.generativeModel(
                 modelName = "gemini-3.1-flash-tts-preview",
@@ -530,6 +564,7 @@ class IraqiAiEngine {
         aspectRatio: ImageAspectPreset,
         referenceBitmap: Bitmap?
     ): Bitmap? {
+        requireFirebaseAiConfiguration()
         val modelName = when (quality) {
             ImageQualityPreset.LOW_DRAFT -> "gemini-3.1-flash-lite-image"
             ImageQualityPreset.STANDARD, ImageQualityPreset.HIGH_HD -> "gemini-nano-banana-2.1"

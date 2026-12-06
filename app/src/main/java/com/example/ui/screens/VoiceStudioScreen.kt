@@ -143,6 +143,23 @@ fun VoiceStudioScreen(
                     .testTag("voice_studio_text_input")
             )
 
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (isArabic) {
+                        "تمييز ذكي للطلب: النصوص تُقرأ بصوت، أما المؤثرات مثل المطر والصفارات فلا يحوّلها TTS إلى تسجيل واقعي. أصوات الحيوانات المتاحة محاكاة صوتية DSP وليست تسجيلات أصلية."
+                    } else {
+                        "Smart intent handling: text is spoken by TTS, while effects such as rain or whistles are not realistic TTS recordings. Available animal sounds are DSP simulations, not original recordings."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+
             // Voice Category selector
             Text(
                 text = if (isArabic) "فئة الصوت الرئيسية" else "Voice Category",

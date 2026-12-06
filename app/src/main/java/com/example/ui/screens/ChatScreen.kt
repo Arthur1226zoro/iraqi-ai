@@ -1,4 +1,5 @@
 package com.example.ui.screens
+
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -173,6 +174,20 @@ fun ChatScreen(
     ) { granted ->
         if (granted) {
             pendingVoicePermissionDenied = false
+            viewModel.voiceManager.startListening(isArabic) { spoken ->
+                inputText = (inputText + " " + spoken).trim()
+                viewModel.voiceManager.stopListening()
+            }
+        } else {
+            pendingVoicePermissionDenied = true
+        }
+    }
+
+    val liveVoicePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            pendingVoicePermissionDenied = false
             viewModel.setVoiceChatMode(true)
             viewModel.voiceManager.startListening(isArabic) { spoken ->
                 viewModel.sendChatMessage(spoken)
@@ -196,8 +211,8 @@ fun ChatScreen(
             .fillMaxSize()
             .imePadding()
     ) {
-                    // 2. Chat Message List or Welcome Empty State
-                    Box(
+        // 2. Chat Message List or Welcome Empty State
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
@@ -256,11 +271,20 @@ fun ChatScreen(
                 }
             }
         }
+
         // 3. Error / Voice Live Status Banners
         AnimatedVisibility(visible = chatError != null || voiceError != null || pendingVoicePermissionDenied) {
             Surface(
-                color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.error.copy(alpha = 0.18f),
+                        RoundedCornerShape(14.dp)
+                    )
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -336,7 +360,7 @@ fun ChatScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f), RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
         ) {
             Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                 OutlinedTextField(
@@ -355,8 +379,9 @@ fun ChatScreen(
                     maxLines = 5,
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+                        disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -366,69 +391,92 @@ fun ChatScreen(
                 Spacer(Modifier.height(6.dp))
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                IconButton(
+                    onClick = {
+                        imagePickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    modifier = Modifier.testTag("attach_unlimited_images_button")
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .horizontalScroll(rememberScrollState())
-                    ) {
-                        IconButton(
-                            onClick = {
-                                imagePickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                            modifier = Modifier.testTag("attach_unlimited_images_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AddPhotoAlternate,
-                                contentDescription = "Attach Unlimited Images",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
+                    Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = if (isArabic) "إرفاق صورة" else "Attach image",
+                        tint = MaterialTheme.colorScheme.primary)
+                }
+
+                IconButton(
+                    onClick = { documentPickerLauncher.launch(arrayOf("*/*")) },
+                    modifier = Modifier.testTag("attach_unlimited_files_button")
+                ) {
+                    Icon(Icons.Rounded.AttachFile, contentDescription = if (isArabic) "إرفاق ملف" else "Attach file",
+                        tint = MaterialTheme.colorScheme.primary)
+                }
+
                 IconButton(
                     onClick = {
                         val granted = ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.RECORD_AUDIO
+                            context, Manifest.permission.RECORD_AUDIO
                         ) == PackageManager.PERMISSION_GRANTED
                         if (granted) {
-                            if (!voiceChatMode) {
-                                viewModel.setVoiceChatMode(true)
-                                viewModel.voiceManager.startListening(isArabic) { spoken ->
-                                    viewModel.sendChatMessage(spoken)
-                                }
-                            } else {
-                                viewModel.setVoiceChatMode(false)
+                            viewModel.voiceManager.startListening(isArabic) { spoken ->
+                                inputText = (inputText + " " + spoken).trim()
+                                viewModel.voiceManager.stopListening()
                             }
                         } else {
                             audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                         }
                     },
-                    modifier = Modifier.testTag("voice_chat_toggle_button")
+                    modifier = Modifier.testTag("dictation_button")
                 ) {
-                    Icon(
-                        imageVector = if (voiceChatMode) Icons.Rounded.MicOff else Icons.Rounded.GraphicEq,
-                        contentDescription = "Voice Chat Mode",
-                        tint = if (voiceChatMode) IraqiRed else MaterialTheme.colorScheme.tertiary
+                    Icon(Icons.Rounded.Mic, contentDescription = if (isArabic) "إملاء صوتي" else "Voice dictation",
+                        tint = MaterialTheme.colorScheme.tertiary)
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF1976D2),
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            val granted = ContextCompat.checkSelfPermission(
+                                context, Manifest.permission.RECORD_AUDIO
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (granted) {
+                                if (voiceChatMode) {
+                                    viewModel.setVoiceChatMode(false)
+                                } else {
+                                    viewModel.setVoiceChatMode(true)
+                                    viewModel.voiceManager.startListening(isArabic) { spoken ->
+                                        viewModel.sendChatMessage(spoken)
+                                    }
+                                }
+                            } else {
+                                liveVoicePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        }
+                        .testTag("live_voice_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (voiceChatMode) Icons.Rounded.MicOff else Icons.Rounded.GraphicEq,
+                            contentDescription = if (isArabic) "المحادثة الحية" else "Live voice conversation",
+                            tint = Color.White
+                        )
+                    }
+                }
+
+                Spacer(Modifier.weight(1f))
+                if (attachments.isNotEmpty()) {
+                    Text(
+                        text = "${attachments.count { it.status == AttachmentStatus.INDEXED }}/${attachments.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
-            }
-
-                        if (attachments.isNotEmpty()) {
-                            Text(
-                                text = "${attachments.count { it.status == AttachmentStatus.INDEXED }}/${attachments.size}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            )
-                        }
-                    }
 
                     val hasReadyAttachments = attachments.any { it.status == AttachmentStatus.INDEXED }
                     val canSend = !isGenerating && (inputText.isNotBlank() || hasReadyAttachments)
@@ -458,34 +506,37 @@ fun ChatScreen(
                                     contentDescription = "Send Message",
                                     tint = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                  }
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
 
-        if (showMemoryDialog && activeConversation != null) {
-            AlertDialog(
-                onDismissRequest = { showMemoryDialog = false },
-                title = {
-                    Text(if (isArabic) "الذاكرة طويلة المدى للمحادثة" else "Long-Term Conversation Memory")
-                },
-                text = {
-                    Text(
-                        text = activeConversation.memorySummary.ifBlank {
-                            if (isArabic) "لم يتم تلخيص رسائل قديمة بعد." else "No older turns summarized yet."
-                        },
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = { showMemoryDialog = false }) {
-                        Text(if (isArabic) "إغلاق" else "Close")
-                    }
+    if (showMemoryDialog && activeConversation != null) {
+        AlertDialog(
+            onDismissRequest = { showMemoryDialog = false },
+            title = {
+                Text(if (isArabic) "الذاكرة طويلة المدى للمحادثة" else "Long-Term Conversation Memory")
+            },
+            text = {
+                Text(
+                    text = viewModel.decodeConversationMemory(activeConversation.memorySummary).ifBlank {
+                        if (isArabic) "لم يتم تلخيص رسائل قديمة بعد." else "No older turns summarized yet."
+                    },
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showMemoryDialog = false }) {
+                    Text(if (isArabic) "إغلاق" else "Close")
                 }
-            )
-        }
+            }
+        )
     }
 }
+
 @Composable
 private fun ChatEmptyState(
     isArabic: Boolean,
@@ -556,16 +607,18 @@ private fun ChatEmptyState(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
                         )
-                                            Text(
-                        text = suggestion,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                        Text(
+                            text = suggestion,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
         }
     }
 }
+
 @Composable
 private fun ChatMessageBubble(
     message: ChatMessage,
@@ -593,7 +646,7 @@ private fun ChatMessageBubble(
                 bottomEnd = if (isUser) 4.dp else 18.dp
             ),
             color = if (isUser) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                MaterialTheme.colorScheme.primaryContainer
             } else {
                 MaterialTheme.colorScheme.surface
             },
@@ -602,8 +655,8 @@ private fun ChatMessageBubble(
                 .widthIn(max = 680.dp)
                 .border(
                     1.dp,
-                    if (isUser) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                    if (isUser) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
                     RoundedCornerShape(18.dp)
                 )
         ) {
@@ -711,10 +764,15 @@ private fun ChatMessageBubble(
                                 contentDescription = "Convert response to PDF",
                                 tint = MaterialTheme.colorScheme.secondary,
                                 modifier = Modifier.size(17.dp)
-                                        }
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
+
 @Composable
 private fun StreamingAssistantBubble(
     text: String,
@@ -801,7 +859,9 @@ private fun CitationsSection(
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             citations.forEachIndexed { idx, citation ->
-                val hasVerifiedUrl = citation.uri.startsWith("http://") || citation.uri.startsWith("https://")
+                val hasVerifiedUrl = citation.uri.startsWith("https://", ignoreCase = true) &&
+                    android.net.Uri.parse(citation.uri).host?.isNotBlank() == true &&
+                    android.net.Uri.parse(citation.uri).userInfo == null
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
@@ -983,12 +1043,14 @@ private fun AttachmentStatusCard(
                             color = MaterialTheme.colorScheme.error,
                             maxLines = 1
                         )
+                    }
                 }
+            }
         }
     }
 }
-    }
- @Composable
+
+@Composable
 private fun LiveVoicePanel(
     isListening: Boolean,
     isSpeaking: Boolean,
@@ -1075,3 +1137,4 @@ private fun LiveVoicePanel(
             }
         }
     }
+}
