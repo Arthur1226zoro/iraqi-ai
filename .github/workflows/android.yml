@@ -51,8 +51,11 @@ jobs:
               item for item in config.get("client", [])
               if item.get("client_info", {}).get("android_client_info", {}).get("package_name") == expected_package
           ]
-          if not project_id or not matching:
-              raise SystemExit("Invalid Firebase config: project_id or matching Android package is missing.")
+          expected_project_id = "iraqi-e740b"
+          if project_id != expected_project_id:
+              raise SystemExit(f"Wrong Firebase project: expected {expected_project_id}, received {project_id or '<missing>'}.")
+          if not matching:
+              raise SystemExit("Invalid Firebase config: matching Android package is missing.")
           api_keys = matching[0].get("api_key", [])
           api_key = api_keys[0].get("current_key", "").strip() if api_keys else ""
           lowered = api_key.lower()
