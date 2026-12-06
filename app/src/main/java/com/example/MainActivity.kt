@@ -1,21 +1,33 @@
 package com.example
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.SafeFirebase
 import com.example.core.configureAppCheck
+import com.example.core.requestDebugAppCheckToken
 import com.example.data.LocalPreferencesStore
 import com.example.data.UserAppPreferences
 import com.example.ui.screens.IraqiAiWorkspace
@@ -60,25 +72,38 @@ internal fun FirebaseAuth?.safeAuthStateFlow(): Flow<FirebaseUser?> {
 }
 
 class MainActivity : ComponentActivity() {
+    private var debugAppCheckToken by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         SafeFirebase.ensureInitialized(this)
 
-        try {
-            configureAppCheck(this, intent)
-        } catch (_: Throwable) {
+        configureAppCheck(this, intent)
+
+        // The debug secret is generated/loaded only by the Debug provider.
+        // Never request or expose it from a Release build.
+        if (BuildConfig.DEBUG) {
+            requestDebugAppCheckToken(this) { token ->
+                runOnUiThread { debugAppCheckToken = token }
+            }
         }
 
         enableEdgeToEdge()
         setContent {
-            IraqiAiRoot()
+            IraqiAiRoot(
+                debugAppCheckToken = debugAppCheckToken,
+                onDismissDebugAppCheckToken = { debugAppCheckToken = null }
+            )
         }
     }
 }
 
 @Composable
-private fun IraqiAiRoot() {
+private fun IraqiAiRoot(
+    debugAppCheckToken: String?,
+    onDismissDebugAppCheckToken: () -> Unit
+) {
     val context = LocalContext.current
     val app = context.applicationContext as Application
     val prefsStore = remember { LocalPreferencesStore(app) }
@@ -142,5 +167,80 @@ private fun IraqiAiRoot() {
                 isDarkTheme = isDarkTheme
             )
         }
+
+        if (BuildConfig.DEBUG && !debugAppCheckToken.isNullOrBlank()) {
+            DebugAppCheckTokenDialog(
+                token = debugAppCheckToken,
+                onDismiss = onDismissDebugAppCheckToken
+            )
+        }
     }
+}
+
+@Composable
+private fun DebugAppCheckTokenDialog(
+    token: String,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val isArabic = java.util.Locale.getDefault().language == "ar"
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(if (isArabic) "رمز Firebase App Check — وضع التطوير" else "Firebase App Check — Debug token")
+        },
+        text = {
+            Column {
+                Text(
+                    if (isArabic) {
+                        "انسخ هذا الرمز وأضفه إلى قائمة Debug tokens في Firebase Console لمشروع iraqi-e740b."
+                    } else {
+                        "Copy this token and register it under Firebase Console → App Check → Manage debug tokens for project iraqi-e740b."
+                    }
+                )
+                Spacer(Modifier.height(12.dp))
+                SelectionContainer {
+                    Text(
+                        text = token,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (isArabic) {
+                        "تنبيه: هذا الرمز يمنح وصولاً للاختبار. لا تشاركه ولا تستخدم نسخة Debug مع المستخدمين."
+                    } else {
+                        "Warning: this token grants test access. Keep it private and never distribute a Debug build to end users."
+                    },
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.error
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(
+                        ClipData.newPlainText("Firebase App Check Debug Token", token)
+                    )
+                    Toast.makeText(
+                        context,
+                        if (isArabic) "تم نسخ رمز Debug" else "Debug token copied",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            ) {
+                Text(if (isArabic) "نسخ الرمز" else "Copy token")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(if (isArabic) "إغلاق" else "Close")
+            }
+        }
+    )
 }
