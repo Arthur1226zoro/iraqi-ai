@@ -34,8 +34,6 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     .putString(DEBUG_SECRET_KEY, debugToken)
                     .commit()
                 Log.d(TAG, "App Check debug secret configured successfully.")
-            } else {
-                Log.w(TAG, "No debug token found in Intent extra.")
             }
 
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
@@ -64,5 +62,42 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         }
     } catch (e: Exception) {
         Log.e(TAG, "Failed to initialize Firebase App Check", e)
+    }
+}
+
+
+/**
+ * Forces the Debug App Check provider to create/load its local secret, then returns it
+ * to the debug-only UI. The secret is read from the same SDK storage used by the
+ * DebugAppCheckProvider; it is never logged or exposed by release builds.
+ */
+fun requestDebugAppCheckToken(context: Context, onTokenReady: (String?) -> Unit) {
+    if (!BuildConfig.DEBUG) return
+
+    try {
+        FirebaseAppCheck.getInstance()
+            .getAppCheckToken(false)
+            .addOnCompleteListener {
+                val token = try {
+                    val persistenceKey = FirebaseApp.getInstance().persistenceKey
+                    context.getSharedPreferences(
+                        "$DEBUG_STORE_PREFIX$persistenceKey",
+                        Context.MODE_PRIVATE
+                    ).getString(DEBUG_SECRET_KEY, null)?.trim()
+                } catch (e: Exception) {
+                    Log.w(TAG, "Unable to read the local App Check debug secret.", e)
+                    null
+                }
+
+                if (token.isNullOrBlank()) {
+                    Log.w(TAG, "Debug App Check secret is not available yet. Check DebugAppCheckProvider output in Logcat.")
+                    onTokenReady(null)
+                } else {
+                    onTokenReady(token)
+                }
+            }
+    } catch (e: Exception) {
+        Log.e(TAG, "Unable to request a Debug App Check token.", e)
+        onTokenReady(null)
     }
 }
